@@ -69,11 +69,15 @@ export async function waitForVersion({
 
 function installInto(dir, spec) {
   writeFileSync(join(dir, "package.json"), JSON.stringify({ private: true, type: "module" }));
-  execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", spec], {
-    cwd: dir,
-    stdio: "inherit",
-    timeout: INSTALL_TIMEOUT_MS,
-  });
+  execFileSync(
+    "npm",
+    ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--cache", join(dir, ".npm-cache"), spec],
+    {
+      cwd: dir,
+      stdio: "inherit",
+      timeout: INSTALL_TIMEOUT_MS,
+    },
+  );
 }
 
 function importAll(dir, specifiers) {

@@ -76,6 +76,8 @@ export { Schema } from "./schema.js";
 export type { SchemaError } from "./schema.js";
 /** Interface for a composable validation schema that parses unknown into T. */
 export type { SchemaType } from "./schema.js";
+/** Standard Schema v1 compatibility interface for validator interoperability. */
+export type { StandardSchemaV1 } from "./schema.js";
 /** Dense, index-stable collection with O(1) insert, remove, and access. */
 export { StableVec } from "./stable-vec.js";
 /** Opaque reference to an element in a StableVec. */

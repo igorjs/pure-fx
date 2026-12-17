@@ -110,6 +110,16 @@
   },
   "overrides": [
     {
+      "includes": ["src/async/result-async.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noThenProperty": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": [
         "src/index.ts",
         "src/core/index.ts",

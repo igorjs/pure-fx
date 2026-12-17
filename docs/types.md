@@ -93,28 +93,77 @@ type UserIdValue = TypeDef.Infer<typeof UserId>;
 
 ### v0 Catalogue
 
-Seven JS-native primitives ship branded, with a uniform static surface so
-you can extend them directly:
+Primitive validators ship branded, with a uniform static surface so
+you can extend them directly. Integer widths through 32 bits use JS `number`;
+64-bit integer validators use `bigint` so they preserve every value exactly.
 
 | Type | Backs | Notes |
 |------|-------|-------|
 | `Str` | `string` | any string |
-| `Num` | `number` | rejects `NaN`, allows `Infinity` |
-| `Int` | `number` | `Number.isInteger(value)` must hold |
-| `UInt` | `number` | non-negative integer |
+| `Num` | `number` | any finite number |
+| `Int8`, `Int16`, `Int32` | `number` | signed ranges for the named width; `Int` aliases `Int32` |
+| `UInt8`, `UInt16`, `UInt32` | `number` | unsigned ranges for the named width; `UInt` aliases `UInt32` |
+| `Int64`, `UInt64` | `bigint` | exact signed or unsigned 64-bit range |
+| `Float32` | `number` | finite value within the IEEE 754 binary32 magnitude range |
+| `Float64` | `number` | finite JavaScript number |
 | `Bool` | `boolean` | strict, no coercion |
 | `Bytes` | `Uint8Array` | accepts Node `Buffer`, rejects `ArrayBuffer` |
 | `Nil` | `null` | strictly the literal `null` |
 
 ```ts
-import { Str, Int, UInt, Bool, Bytes, Nil } from '@igorjs/pure-fx'
+import { Str, Int, Int8, Int64, UInt, UInt8, UInt64, Float32, Float64 } from '@igorjs/pure-fx'
 
 class Username extends Str {}
 class Score extends Int {}
+class Byte extends UInt8 {}
+class DatabaseId extends Int64 {}
 
 Username.parse('alice');  // Result<Type<'Str', string>, SchemaError>
 Score.parse(42);
+Byte.parse(255);
+DatabaseId.parse(9_223_372_036_854_775_807n);
+Float32.parse(1.5);
+Float64.parse(Math.PI);
 ```
+
+Use `Int64` and `UInt64` with bigint literals (for example `42n`). JavaScript
+`number` cannot represent every 64-bit integer exactly. `Float32` validates
+the finite Float32 magnitude range but leaves conversion or rounding to the
+consumer that stores the value.
+
+Use these validators at input boundaries, then type application functions
+with the branded values. Parsing validates the incoming object and preserves
+the numeric brands in the result:
+
+```ts
+import { Float64, Int64, Schema, TypeDef, UInt32 } from '@igorjs/pure-fx'
+
+type AccountId = TypeDef.Infer<typeof Int64>
+type Cents = TypeDef.Infer<typeof UInt32>
+type ExchangeRate = TypeDef.Infer<typeof Float64>
+
+const TransferSchema = Schema.object({
+  accountId: Int64.schema,
+  cents: UInt32.schema,
+  exchangeRate: Float64.schema,
+})
+
+function postTransfer(
+  transfer: {
+    readonly accountId: AccountId
+    readonly cents: Cents
+    readonly exchangeRate: ExchangeRate
+  },
+) {
+  // The fields have been validated and retain their numeric brands.
+}
+
+const parsed = TransferSchema.parse(untrustedInput)
+if (parsed.isOk) postTransfer(parsed.value)
+```
+
+The branded fields prevent accidental mixing in application code. For
+example, a raw `number` cannot be passed as `Cents` without validation.
 
 ### Composers
 

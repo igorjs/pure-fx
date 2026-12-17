@@ -52,7 +52,11 @@ class TaskImpl<T, E> {
 
   /** Execute the task. Returns a Promise of Result. */
   run(): Promise<Result<T, E>> {
-    return this._run();
+    try {
+      return this._run().catch(thrown<E>);
+    } catch (error) {
+      return Promise.resolve(thrown<E>(error));
+    }
   }
 
   /** Transform the success value. Does not execute yet. */
@@ -82,8 +86,8 @@ class TaskImpl<T, E> {
   }
 
   /** Chain into another async operation on success. Short-circuits on error. */
-  flatMap<U>(fn: (value: T) => Task<U, E>): Task<U, E> {
-    return new TaskImpl(async () => {
+  flatMap<U, F>(fn: (value: T) => Task<U, F>): Task<U, E | F> {
+    return new TaskImpl<U, E | F>(async () => {
       const r = await this._run();
       if (r.isErr) return castErr(r);
       try {
@@ -182,20 +186,25 @@ class TaskImpl<T, E> {
    * ```
    */
   timeout(ms: number, onTimeout: () => E): Task<T, E> {
-    return new TaskImpl(() =>
-      Promise.race([
-        this._run(),
-        new Promise<Result<T, E>>(resolve =>
-          setTimeout(() => {
-            try {
-              resolve(Err(onTimeout()));
-            } catch (e) {
-              resolve(thrown(e));
-            }
-          }, ms),
-        ),
-      ]),
-    );
+    return new TaskImpl(async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
+          this._run(),
+          new Promise<Result<T, E>>(resolve => {
+            timer = setTimeout(() => {
+              try {
+                resolve(Err(onTimeout()));
+              } catch (e) {
+                resolve(thrown(e));
+              }
+            }, ms);
+          }),
+        ]);
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    });
   }
 
   /**
@@ -238,7 +247,7 @@ export interface Task<T, E> {
   /** Transform the error value. Does not execute yet. */
   mapErr<F>(fn: (error: E) => F): Task<T, F>;
   /** Chain into another async operation on success. Short-circuits on error. */
-  flatMap<U>(fn: (value: T) => Task<U, E>): Task<U, E>;
+  flatMap<U, F>(fn: (value: T) => Task<U, F>): Task<U, E | F>;
   /** Run a side-effect on the success value without altering the Task. */
   tap(fn: (value: T) => void): Task<T, E>;
   /** Run a side-effect on the error without altering the Task. */

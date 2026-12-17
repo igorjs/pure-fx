@@ -19,7 +19,7 @@
 
 import type { Result } from "../core/result.js";
 import { castErr, Err, Ok } from "../core/result.js";
-import type { SchemaError, SchemaType } from "./schema.js";
+import type { SchemaError, SchemaType, StandardSchemaV1 } from "./schema.js";
 
 // ── Codec interface ─────────────────────────────────────────────────────────
 
@@ -69,6 +69,24 @@ const prependPath = (e: SchemaError, key: string): SchemaError => ({
  * Only used internally to satisfy the `.schema` property.
  */
 const toSchema = <O>(decode: (input: unknown) => Result<O, SchemaError>): SchemaType<O> => ({
+  "~standard": {
+    version: 1,
+    vendor: "pure-fx",
+    types: undefined as unknown as StandardSchemaV1.Types<unknown, O>,
+    validate: input => {
+      const result = decode(input);
+      return result.isOk
+        ? { value: result.value }
+        : {
+            issues: [
+              {
+                message: `${result.error.expected} expected, received ${result.error.received}`,
+                path: result.error.path,
+              },
+            ],
+          };
+    },
+  },
   parse: decode,
   is: (input: unknown): input is O => decode(input).isOk,
   refine: (predicate, label) =>

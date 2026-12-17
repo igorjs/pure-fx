@@ -4,14 +4,14 @@ Functional application framework for TypeScript. Zero dependencies. Errors as va
 
 ## Modules
 
-| Module | Description | Doc |
-|--------|-------------|-----|
-| **Core** | Result, Option, Validation, pipe, flow, Match, Eq, Ord, State, Lens, Prism, Traversal, Iso, LensOptional | [core.md](core.md) |
-| **Data** | Record, List, NonEmptyList, HashMap, Schema, Codec, ADT, StableVec | [data.md](data.md) |
-| **Types** | ErrType, Duration, Cron, Type (nominal) | [types.md](types.md) |
-| **Async** | Task, Stream, Lazy, Env, Channel, Timer, Retry, CircuitBreaker, Semaphore, Mutex, RateLimiter, Cache, StateMachine, EventEmitter, Pool, Queue, CronRunner | [async.md](async.md) |
-| **IO** | File, Command, Json, Crypto, Encoding, Compression, Clone, Url, Dns, Net, Client, Terminal, WebSocket, FFI | [io.md](io.md) |
-| **Runtime** | Server, Program, Logger, Config, Os, Process, Path, Eol, Platform | [runtime.md](runtime.md) |
+| Module      | Description                                                                                                                                                            | Doc                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| **Core**    | Result, Option, Validation, pipe, flow, Match, Eq, Ord, State, Lens, Prism, Traversal, Iso, LensOptional                                                               | [core.md](core.md)       |
+| **Data**    | Record, List, NonEmptyList, HashMap, Schema, Codec, ADT, StableVec                                                                                                     | [data.md](data.md)       |
+| **Types**   | ErrType, Duration, Cron, Type (nominal)                                                                                                                                | [types.md](types.md)     |
+| **Async**   | Task, ResultAsync, Stream, Lazy, Env, Channel, Timer, Retry, CircuitBreaker, Semaphore, Mutex, RateLimiter, Cache, StateMachine, EventEmitter, Pool, Queue, CronRunner | [async.md](async.md)     |
+| **IO**      | File, Command, Json, Crypto, Encoding, Compression, Clone, Url, Dns, Net, Client, Terminal, WebSocket, FFI                                                             | [io.md](io.md)           |
+| **Runtime** | Server, Program, Logger, Config, Os, Process, Path, Eol, Platform                                                                                                      | [runtime.md](runtime.md) |
 
 ## Quick Start
 
@@ -20,13 +20,13 @@ npm install @igorjs/pure-fx
 ```
 
 ```ts
-import { Ok, Err, pipe, Task, Schema, File } from '@igorjs/pure-fx'
+import { Ok, Err, pipe, Task, Schema, File } from "@igorjs/pure-fx";
 
 // Or import specific modules for smaller bundles:
-import { Ok, Err, pipe } from '@igorjs/pure-fx/core'
-import { Schema, HashMap } from '@igorjs/pure-fx/data'
-import { Task } from '@igorjs/pure-fx/async'
-import { File, FFI } from '@igorjs/pure-fx/io'
+import { Ok, Err, pipe } from "@igorjs/pure-fx/core";
+import { Schema, HashMap } from "@igorjs/pure-fx/data";
+import { Task } from "@igorjs/pure-fx/async";
+import { File, FFI } from "@igorjs/pure-fx/io";
 ```
 
 ## Principles
@@ -36,28 +36,28 @@ import { File, FFI } from '@igorjs/pure-fx/io'
 3. **Lazy async**: Task and Stream describe computations. Nothing runs until `.run()`.
 4. **Zero dependencies**: Everything is built from scratch. No node_modules to audit.
 5. **Multi-runtime**: CI-tested on Node.js 22+, Bun, Cloudflare Workers, and Chromium.
-6. **Batteries included**: Full Web Crypto, FFI, Compression, DNS, TCP, subprocess, and more.
+6. **Batteries included**: A Web Crypto facade, with host-specific IO exposed through runtime adapters and documented support limits.
 
 ## Runtime Compatibility
 
 CI-tested on 6 environments:
 
-| Runtime | Unit Tests | Integration Tests |
-|---------|-----------|-------------------|
-| Node.js 22 | 1462 | 337 (runtime + web) |
-| Node.js 24 | - | 337 |
-| Node.js 26 | - | 337 (with `--allow-ffi`) |
-| Bun | - | 337 |
-| CF Workers (miniflare) | - | 249 (web) |
-| Chromium (Playwright) | - | 249 (web) |
+| Runtime                | Unit Tests | Integration Tests        |
+| ---------------------- | ---------- | ------------------------ |
+| Node.js 22             | 1462       | 337 (runtime + web)      |
+| Node.js 24             | -          | 337                      |
+| Node.js 26             | -          | 337 (with `--allow-ffi`) |
+| Bun                    | -          | 337                      |
+| CF Workers (miniflare) | -          | 249 (web)                |
+| Chromium (Playwright)  | -          | 249 (web)                |
 
 Pure and web modules work everywhere. Runtime-dependent modules (File, Command, Os, Process, FFI) detect the runtime via `globalThis` and return `Err`/`None` in restricted environments. They never throw.
 
 ## Building
 
 ```bash
-pnpm run lint          # Biome lint + format
-pnpm run check         # Type check (tsgo)
+pnpm run lint          # Vite+ lint and type-aware checks
+pnpm run check         # TypeScript 7 type check
 pnpm run build         # Build to dist/
 pnpm test              # Unit tests (pure-test)
 pnpm run test:types    # Type tests (compile-time safety)

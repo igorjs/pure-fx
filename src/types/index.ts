@@ -64,16 +64,22 @@ export type { TypeDefStatic } from "./type-def.js";
 export { Bool } from "./runtime/scalars.js";
 /** Branded `Uint8Array` primitive (accepts Node `Buffer`). */
 export { Bytes } from "./runtime/scalars.js";
-/** Branded integer `number` primitive. */
+/** Signed fixed-width integer TypeDefs; 64-bit values use `bigint`. */
+export { Int8, Int16, Int32, Int64 } from "./runtime/scalars.js";
+/** Alias for the branded signed 32-bit integer primitive. */
 export { Int } from "./runtime/scalars.js";
 /** Branded literal-`null` primitive. */
 export { Nil } from "./runtime/scalars.js";
-/** Branded `number` primitive (any finite/infinite non-NaN). */
+/** Branded finite `number` primitive. */
 export { Num } from "./runtime/scalars.js";
 /** Branded `string` primitive. */
 export { Str } from "./runtime/scalars.js";
-/** Branded non-negative integer primitive. */
+/** Alias for the branded unsigned 32-bit integer primitive. */
 export { UInt } from "./runtime/scalars.js";
+/** Unsigned fixed-width integer TypeDefs; 64-bit values use `bigint`. */
+export { UInt8, UInt16, UInt32, UInt64 } from "./runtime/scalars.js";
+/** Finite floating-point range TypeDefs backed by JS `number`. */
+export { Float32, Float64 } from "./runtime/scalars.js";
 
 /** String-keyed object-record composer (returns `ImmutableHashMap`). */
 export { Dict } from "./runtime/composers.js";

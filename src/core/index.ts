@@ -28,7 +28,7 @@ export { Prism } from "./lens.js";
 /** Optic focusing on multiple targets within a data structure. */
 export { Traversal } from "./lens.js";
 /** Exhaustive pattern matching builder with compile-time coverage checking. */
-export { Match } from "./match.js";
+export { Match, P } from "./match.js";
 /** Absent variant of Option, representing no value. */
 export { None } from "./option.js";
 /** The None variant type for narrowing. */

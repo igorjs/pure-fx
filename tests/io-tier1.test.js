@@ -143,6 +143,14 @@ describe("Crypto", () => {
       expect(Crypto.timingSafeEqual(a, b)).toBe(true);
     });
   });
+
+  describe("Crypto.bytesEqual()", () => {
+    it("compares equal and different byte arrays", () => {
+      expect(Crypto.bytesEqual(new Uint8Array([1, 2]), new Uint8Array([1, 2]))).toBe(true);
+      expect(Crypto.bytesEqual(new Uint8Array([1, 2]), new Uint8Array([1, 3]))).toBe(false);
+      expect(Crypto.bytesEqual(new Uint8Array([1]), new Uint8Array([1, 2]))).toBe(false);
+    });
+  });
 });
 
 // =============================================================================

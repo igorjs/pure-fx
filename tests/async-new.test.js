@@ -27,6 +27,7 @@ const {
   None,
   Duration,
   Task,
+  ResultAsync,
   StateMachine,
   InvalidTransition,
   EventEmitter,
@@ -43,6 +44,44 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Create a minimal Task-like from an async function returning Result. */
 const mkTask = fn => ({ run: fn });
+
+describe("ResultAsync", () => {
+  it("maps promise values and chains Results", async () => {
+    const result = await ResultAsync.fromSafePromise(Promise.resolve(2))
+      .map(value => value * 3)
+      .andThen(value => Ok(value + 1));
+
+    expect(result).toEqual(Ok(7));
+  });
+
+  it("maps promise rejection into Err", async () => {
+    const result = await ResultAsync.fromPromise(Promise.reject(new Error("network")), error =>
+      error instanceof Error ? error.message : String(error),
+    );
+
+    expect(result.isErr).toBe(true);
+    expect(result.unwrapErr()).toBe("network");
+  });
+
+  it("recovers from Err and converts to Task", async () => {
+    const task = ResultAsync.fromResult(Err("missing"))
+      .orElse(error => Ok(error.length))
+      .toTask();
+
+    expect((await task.run()).unwrap()).toBe(7);
+  });
+
+  it("wraps thrown and rejected calls", async () => {
+    const load = ResultAsync.fromThrowable(
+      async () => {
+        throw new Error("failed");
+      },
+      error => (error instanceof Error ? error.message : String(error)),
+    );
+
+    expect((await load().toPromise()).unwrapErr()).toBe("failed");
+  });
+});
 
 // =============================================================================
 // 1. Stream
@@ -330,6 +369,83 @@ describe("Stream", () => {
       const result = await Stream.of(1, 2, 3).zip(Stream.of("a")).collect().run();
       expect(result.isOk).toBe(true);
       expect(result.unwrap()).toEqual([[1, "a"]]);
+    });
+
+    it("returns both source iterators when either source completes", async () => {
+      const returned = [0, 0];
+      const source = (index, values) =>
+        Stream(() => ({
+          [Symbol.asyncIterator]: () => {
+            let offset = 0;
+            return {
+              next: async () =>
+                offset < values.length
+                  ? { value: Ok(values[offset++]), done: false }
+                  : { value: undefined, done: true },
+              return: async () => {
+                returned[index]++;
+                return { value: undefined, done: true };
+              },
+            };
+          },
+        }));
+
+      const result = await source(0, [1])
+        .zip(source(1, ["a", "b"]))
+        .collect()
+        .run();
+
+      expect(result.isOk).toBe(true);
+      expect(result.unwrap()).toEqual([[1, "a"]]);
+      expect(returned).toEqual([1, 1]);
+    });
+
+    it("returns both source iterators when a source read rejects", async () => {
+      const returned = [0, 0];
+      const source = index =>
+        Stream(() => ({
+          [Symbol.asyncIterator]: () => ({
+            next: async () => {
+              throw new Error("source failed");
+            },
+            return: async () => {
+              returned[index]++;
+              return { value: undefined, done: true };
+            },
+          }),
+        }));
+
+      const error = await source(0)
+        .zip(source(1))
+        .collect()
+        .run()
+        .then(
+          () => undefined,
+          reason => reason,
+        );
+
+      expect(error.message).toBe("source failed");
+      expect(returned).toEqual([1, 1]);
+    });
+  });
+
+  describe("Stream.fromReadable", () => {
+    it("cancels the reader when a consumer stops early", async () => {
+      let cancelled = false;
+      const readable = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1]));
+          controller.enqueue(new Uint8Array([2]));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+
+      const result = await Stream.fromReadable(readable).take(1).collect().run();
+
+      expect(result.unwrap()).toEqual([new Uint8Array([1])]);
+      expect(cancelled).toBe(true);
     });
   });
 
@@ -3118,6 +3234,38 @@ describe("Task combinators with throwing callbacks", () => {
 });
 
 describe("Task never-throws edge cases", () => {
+  it("Task.timeout clears its deadline timer when the task settles first", async () => {
+    const timers = trackTimers();
+    try {
+      const result = await Task.of("fast")
+        .timeout(60_000, () => "timeout")
+        .run();
+
+      expect(result.unwrap()).toBe("fast");
+      expect(timers.live()).toBe(0);
+    } finally {
+      timers.restore();
+    }
+  });
+
+  it("Task.timeout leaves no timer after the deadline wins", async () => {
+    const timers = trackTimers();
+    try {
+      const task = Task(
+        () =>
+          new Promise(() => {
+            /* intentionally pending */
+          }),
+      ).timeout(5, () => "timeout");
+      const result = await task.run();
+
+      expect(result.unwrapErr()).toBe("timeout");
+      expect(timers.live()).toBe(0);
+    } finally {
+      timers.restore();
+    }
+  });
+
   it("timeout: resolves to Err when onTimeout throws", async () => {
     // Arrange
     const boom = new Error("onTimeout-throw");
@@ -3157,6 +3305,31 @@ describe("Task never-throws edge cases", () => {
     expect(rejected).toBe(false);
     expect(result.isErr).toBe(true);
     expect(result.error).toBe(boom);
+  });
+
+  it("Task(run): resolves to Err when the run promise rejects", async () => {
+    const boom = new Error("run-rejection");
+    const task = Task(() => Promise.reject(boom));
+
+    const result = await task.run();
+
+    expect(result.isErr).toBe(true);
+    expect(result.error).toBe(boom);
+  });
+
+  it("Task compositions keep rejected source and chained promises in Err", async () => {
+    const sourceError = new Error("source-rejection");
+    const chainError = new Error("chain-rejection");
+    const source = Task(() => Promise.reject(sourceError));
+    const sourceResult = await source.map(value => value).run();
+    const chainResult = await Task.of(1)
+      .flatMap(() => Task(() => Promise.reject(chainError)))
+      .run();
+
+    expect(sourceResult.isErr).toBe(true);
+    expect(sourceResult.error).toBe(sourceError);
+    expect(chainResult.isErr).toBe(true);
+    expect(chainResult.error).toBe(chainError);
   });
 });
 

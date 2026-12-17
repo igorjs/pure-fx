@@ -5,7 +5,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/@igorjs/pure-fx)](https://www.npmjs.com/package/@igorjs/pure-fx)
 [![JSR](https://jsr.io/badges/@igorjs/pure-fx)](https://jsr.io/@igorjs/pure-fx)
 [![License](https://img.shields.io/npm/l/@igorjs/pure-fx)](https://github.com/igorjs/pure-fx/blob/main/LICENSE)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)]()
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](<>)
 
 Functional application framework for TypeScript. Zero dependencies.
 
@@ -13,7 +13,7 @@ Functional application framework for TypeScript. Zero dependencies.
 
 Errors are values, not exceptions. Data is immutable, enforced at runtime. Async is lazy and composable.
 
-Runs on Node.js 22+, Bun, Cloudflare Workers, and Chromium.
+Runs on Node.js 22+, Bun, Cloudflare Workers, and Chromium. Node.js and Bun are the supported JavaScript runtimes; Deno is not supported.
 
 ## Install
 
@@ -30,20 +30,20 @@ npx jsr add @igorjs/pure-fx
 ## Quick Example
 
 ```ts
-import { Ok, Err, pipe, Task, Schema, File, Valid, Invalid } from '@igorjs/pure-fx'
+import { Ok, Err, pipe, Task, Schema, File, Valid, Invalid } from "@igorjs/pure-fx";
 
 // Errors as values, not exceptions
 const parse = (s: string) => {
   const n = Number(s);
-  return Number.isNaN(n) ? Err('not a number') : Ok(n);
+  return Number.isNaN(n) ? Err("not a number") : Ok(n);
 };
 
-pipe(parse('42'), r => r.map(n => n * 2)); // Ok(84)
+pipe(parse("42"), (r) => r.map((n) => n * 2)); // Ok(84)
 
 // Lazy async with Result
-const data = await Task.fromPromise(() => fetch('/api'), String)
-  .map(r => r.json())
-  .timeout(5000, () => 'timed out')
+const data = await Task.fromPromise(() => fetch("/api"), String)
+  .map((r) => r.json())
+  .timeout(5000, () => "timed out")
   .run(); // Result<unknown, string>
 
 // Validate unknown input
@@ -51,12 +51,12 @@ const User = Schema.object({ name: Schema.string, age: Schema.number });
 User.parse(untrustedData); // Result<{ name: string; age: number }, SchemaError>
 
 // Accumulate ALL validation errors (not just the first)
-const validateName = (s: string) => s ? Valid(s) : Invalid('name required');
-const validateAge = (n: number) => n > 0 ? Valid(n) : Invalid('must be positive');
-validateName('').zip(validateAge(-1)); // Invalid(['name required', 'must be positive'])
+const validateName = (s: string) => (s ? Valid(s) : Invalid("name required"));
+const validateAge = (n: number) => (n > 0 ? Valid(n) : Invalid("must be positive"));
+validateName("").zip(validateAge(-1)); // Invalid(['name required', 'must be positive'])
 
 // Read a file (works on Node, Bun)
-const content = await File.read('./config.json').run();
+const content = await File.read("./config.json").run();
 ```
 
 ## Examples
@@ -67,14 +67,14 @@ const content = await File.read('./config.json').run();
 
 ## Modules
 
-| Layer | Primitives | Docs |
-|-------|------------|------|
-| **Core** | `Result`, `Option`, `Validation`, `pipe`, `flow`, `Match`, `Eq`, `Ord`, `State`, `Lens`, `Prism`, `Iso`, `Traversal`, `LensOptional` | [docs/core.md](docs/core.md) |
-| **Data** | `Record`, `List`, `NonEmptyList`, `HashMap`, `Immutable`, `Schema`, `Codec`, `ADT`, `StableVec` | [docs/data.md](docs/data.md) |
-| **Types** | `TypeDef` (+ `Str`, `Num`, `Int`, `UInt`, `Bool`, `Bytes`, `Nil`, `DateTime`, `Vec`, `Pair`, `Tuple`, `Dict`, `Struct`, `ListOf`, `MapOf`, `Maybe`, `Either`), `ErrType`, `Type`, `Duration`, `Cron` | [docs/types.md](docs/types.md) |
-| **Async** | `Task`, `Stream`, `Lazy`, `Env`, `Timer`, `Retry`, `CircuitBreaker`, `Semaphore`, `Mutex`, `RateLimiter`, `Cache`, `Channel`, `StateMachine`, `EventEmitter`, `Pool`, `Queue`, `CronRunner` | [docs/async.md](docs/async.md) |
-| **IO** | `File`, `Command`, `Json`, `Crypto`, `Encoding`, `Compression`, `Clone`, `Url`, `Client`, `Terminal`, `WebSocket`, `Dns`, `Net`, `FFI` | [docs/io.md](docs/io.md) |
-| **Runtime** | `Server`, `Program`, `Logger`, `Config`, `Os`, `Process`, `Path`, `Eol`, `Platform` | [docs/runtime.md](docs/runtime.md) |
+| Layer       | Primitives                                                                                                                                                                                                 | Docs                               |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| **Core**    | `Result`, `Option`, `Validation`, `pipe`, `flow`, `Match`, `Eq`, `Ord`, `State`, `Lens`, `Prism`, `Iso`, `Traversal`, `LensOptional`                                                                       | [docs/core.md](docs/core.md)       |
+| **Data**    | `Record`, `List`, `NonEmptyList`, `HashMap`, `Immutable`, `Schema`, `Codec`, `ADT`, `StableVec`                                                                                                            | [docs/data.md](docs/data.md)       |
+| **Types**   | `TypeDef` (+ `Str`, bounded `Int8`–`Int64`/`UInt8`–`UInt64`, `Float32`/`Float64`, `Bool`, `Bytes`, `Nil`, `DateTime`, composers), `ErrType`, `Type`, `Duration`, `Cron`                                    | [docs/types.md](docs/types.md)     |
+| **Async**   | `Task`, `ResultAsync`, `Stream`, `Lazy`, `Env`, `Timer`, `Retry`, `CircuitBreaker`, `Semaphore`, `Mutex`, `RateLimiter`, `Cache`, `Channel`, `StateMachine`, `EventEmitter`, `Pool`, `Queue`, `CronRunner` | [docs/async.md](docs/async.md)     |
+| **IO**      | `File`, `Command`, `Json`, `Crypto`, `Encoding`, `Compression`, `Clone`, `Url`, `Client`, `Terminal`, `WebSocket`, `Dns`, `Net`, `FFI`                                                                     | [docs/io.md](docs/io.md)           |
+| **Runtime** | `Server`, `Program`, `Logger`, `Config`, `Os`, `Process`, `Path`, `Eol`, `Platform`                                                                                                                        | [docs/runtime.md](docs/runtime.md) |
 
 [Full documentation with examples](docs/index.md)
 
@@ -82,22 +82,25 @@ const content = await File.read('./config.json').run();
 
 Most modules are pure TypeScript and work everywhere. Runtime-dependent modules adapt automatically:
 
-| Module | Node 22+ | Node 25+ | Bun | Workers | Browser |
-|--------|----------|----------|-----|---------|---------|
-| Core, Data, Async, Types | Yes | Yes | Yes | Yes | Yes |
-| `Crypto` (full Web Crypto) | Yes | Yes | Yes | Yes | Yes |
-| `Compression` | Yes | Yes | Yes | Partial | Partial |
-| `File`, `Command`, `Terminal` | Yes | Yes | Yes | No | No |
-| `Process`, `Os`, `Path` | Yes | Yes | Yes | No | No |
-| `Dns`, `Net` | Yes | Yes | Yes | No | No |
-| `FFI` | No | Yes (`--allow-ffi`) | Yes | No | No |
-| `Server` | Yes | Yes | Yes | Yes (adapter) | No |
+CI tests Node.js 22, 24, and 26, plus Bun canary and latest. The conformance and package smoke-test lanes run on both Node.js and Bun. Miniflare runs the Workers conformance suite; Chromium runs the core browser smoke test. The browser smoke test does not cover every module or prove that a complete application runs unchanged there. The `integration / all-runtimes` CI check requires the build, Node, Bun, Workers, and browser jobs to pass.
+
+| Module                                      | Node 22+ | Node 25+            | Bun | Workers                                   | Browser                                   |
+| ------------------------------------------- | -------- | ------------------- | --- | ----------------------------------------- | ----------------------------------------- |
+| Core, Data, Async, Types                    | Yes      | Yes                 | Yes | Yes                                       | Yes                                       |
+| `Crypto` (documented Web Crypto operations) | Yes      | Yes                 | Yes | Yes (runtime support varies by operation) | Yes (runtime support varies by operation) |
+| `Compression`                               | Yes      | Yes                 | Yes | Partial                                   | Partial                                   |
+| `File`, `Command`, `Terminal`               | Yes      | Yes                 | Yes | No                                        | No                                        |
+| `Process`, `Os`, `Path`                     | Yes      | Yes                 | Yes | No                                        | No                                        |
+| `Dns`, `Net`                                | Yes      | Yes                 | Yes | No                                        | No                                        |
+| `FFI`                                       | No       | Yes (`--allow-ffi`) | Yes | No                                        | No                                        |
+| `Server`                                    | Yes      | Yes                 | Yes | Yes (adapter)                             | No                                        |
 
 ## Troubleshooting
 
 ### FFI not available
 
 FFI requires native library loading capabilities:
+
 - **Bun**: Works out of the box
 - **Node 25+**: Run with `--allow-ffi` (experimental)
 - **Node 22-24**: Not available. `FFI.open()` returns `Err(FFIError("..."))`. Use `FFI.isAvailable()` to check.
@@ -111,9 +114,9 @@ On Windows, `Process.uid()` and `Process.gid()` return `None` (POSIX-only APIs).
 All file operations return `Result` or `Task` instead of throwing. Check the error:
 
 ```ts
-const result = await File.read('./missing.txt').run();
+const result = await File.read("./missing.txt").run();
 if (result.isErr) {
-  console.log(result.error.tag);     // "FileError"
+  console.log(result.error.tag); // "FileError"
   console.log(result.error.message); // "ENOENT: no such file..."
 }
 ```
@@ -126,33 +129,27 @@ Runtime-dependent modules (`File`, `Command`, `Process`, etc.) gracefully return
 
 ```ts
 // Import everything
-import { Ok, Task, Schema } from '@igorjs/pure-fx'
+import { Ok, Task, Schema } from "@igorjs/pure-fx";
 
 // Or import specific modules for smaller bundles
-import { Ok, Err, pipe } from '@igorjs/pure-fx/core'
-import { Schema, HashMap } from '@igorjs/pure-fx/data'
-import { Task, Stream } from '@igorjs/pure-fx/async'
-import { File, Command, FFI } from '@igorjs/pure-fx/io'
+import { Ok, Err, pipe } from "@igorjs/pure-fx/core";
+import { Schema, HashMap } from "@igorjs/pure-fx/data";
+import { Task, Stream } from "@igorjs/pure-fx/async";
+import { File, Command, FFI } from "@igorjs/pure-fx/io";
 ```
 
 ## How It Compares
 
-| | Pure FX | Effect | fp-ts / Effect-ts |
-|---|---------|--------|-------------------|
-| **Philosophy** | Thin, opt-in primitives | Comprehensive runtime with fibers, layers, services | Category-theory encodings (HKT, typeclasses) |
-| **Dependencies** | Zero | ~10 internal packages | Several (`fp-ts` ecosystem) |
-| **Learning curve** | Familiar JS idioms (`Result`, `Option`, `pipe`) | Steep: generators, layers, services, scopes | Steep: HKT, Kind, typeclass instances |
-| **Bundle size** | Small, tree-shakeable subpaths | Large (full runtime) | Medium |
-| **Error handling** | `Result<T, E>` and `Task<T, E>` | Typed errors via `Effect<A, E, R>` | `Either<E, A>`, `TaskEither` |
-| **Async** | `Task` (lazy Promise wrapper) | Fiber-based with structured concurrency | `TaskEither`, `ReaderTaskEither` |
-| **Runtime support** | Node, Bun, Workers, Browser | Node (primary), limited Deno/Bun | Node (primary) |
-| **IO** | Built-in File, Command, Server, Crypto, FFI | Via services and layers | BYO (no IO primitives) |
+| Project    | Strong fit                                                                                        | Lesson for Pure FX                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Pure FX    | Typed Result and Task APIs, immutable data, and runtime adapters in one package.                  | Prove portability with the same application test suite on Node and Bun. Document the capability limits for Workers and browsers. |
+| Effect     | A full TypeScript application runtime with services, resource scopes, and structured concurrency. | Define cancellation and resource cleanup before adding more async operators.                                                     |
+| fp-ts      | Typed functional programming abstractions and a broad set of core types.                          | Keep the core API coherent. Add typeclass abstractions only when concrete consumers need them.                                   |
+| neverthrow | `Result` and promise-backed `ResultAsync` with typed error chaining.                              | Make error composition consistent across `Result`, `Task`, and `ResultAsync`.                                                    |
+| ts-pattern | Exhaustive matching with deep narrowing for structured data.                                      | Keep exhaustiveness sound for nested and partial patterns.                                                                       |
+| FxTS       | Lazy pipelines over standard `Iterable` and `AsyncIterable` protocols.                            | Follow standard iteration behavior and test cancellation, cleanup, and bounded concurrency.                                      |
 
-**Choose Pure FX when** you want typed errors and immutable data without adopting a framework. It adds `Result`, `Task`, `Schema`, and IO adapters on top of plain TypeScript: no generators, no layers, no HKT. If your code already uses `pipe` and explicit error returns, Pure FX fits in without reshaping your architecture.
-
-**Choose Effect when** you need structured concurrency, dependency injection via layers, or a full application runtime with fibers, scopes, and managed services.
-
-**Choose fp-ts when** you want strict category-theory abstractions and are comfortable with HKT-based typeclass hierarchies.
+Pure FX targets applications that use the same typed core on Node and Bun, with browser and Workers support when the application uses capabilities available there. Runtime-specific IO needs an adapter or a supported host API. The package does not promise that every module runs in every runtime. Current cross-runtime CI checks shared conformance suites on Node, Bun, and Miniflare Workers, but only a core smoke test in Chromium; full-application portability to browsers and deployed Cloudflare Workers remains unverified.
 
 ## Contributing
 

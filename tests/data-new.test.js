@@ -534,6 +534,19 @@ describe("Codec", () => {
 // =============================================================================
 
 describe("Schema refinements", () => {
+  describe("number", () => {
+    it("accepts finite numbers", () => {
+      expect(Schema.number.parse(42).isOk).toBe(true);
+      expect(Schema.number.parse(-0.5).isOk).toBe(true);
+    });
+
+    it("rejects NaN and infinities", () => {
+      expect(Schema.number.parse(Number.NaN).isErr).toBe(true);
+      expect(Schema.number.parse(Number.POSITIVE_INFINITY).isErr).toBe(true);
+      expect(Schema.number.parse(Number.NEGATIVE_INFINITY).isErr).toBe(true);
+    });
+  });
+
   describe("email", () => {
     it("valid emails pass", () => {
       expect(Schema.email.parse("user@example.com").isOk).toBe(true);
@@ -691,6 +704,26 @@ describe("Schema refinements", () => {
     it("non-matching fails", () => {
       expect(Schema.regex(/^\d{3}$/).parse("12").isErr).toBe(true);
       expect(Schema.regex(/^\d{3}$/).parse("abc").isErr).toBe(true);
+    });
+
+    it("is repeatable with global and sticky patterns", () => {
+      const globalSchema = Schema.regex(/foo/g);
+      expect(globalSchema.parse("foo").isOk).toBe(true);
+      expect(globalSchema.parse("foo").isOk).toBe(true);
+      expect(globalSchema.parse("bar").isErr).toBe(true);
+      expect(globalSchema.parse("foo").isOk).toBe(true);
+
+      const stickySchema = Schema.regex(/foo/y);
+      expect(stickySchema.parse("foo").isOk).toBe(true);
+      expect(stickySchema.parse("foo").isOk).toBe(true);
+    });
+
+    it("does not mutate the supplied regex state", () => {
+      const pattern = /foo/g;
+      const schema = Schema.regex(pattern);
+
+      expect(schema.parse("foo").isOk).toBe(true);
+      expect(pattern.lastIndex).toBe(0);
     });
   });
 

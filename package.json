@@ -2,7 +2,60 @@
   "name": "@igorjs/pure-fx",
   "version": "0.3.0",
   "description": "Pure FX: functional application framework for TypeScript. Result, Option, Task, Stream, immutable Record/List/HashMap (Immutable protocol with copy-on-write produce), Schema, Codec, Lens, Retry, CircuitBreaker, HTTP Server, runtime TypeDef catalogue (DateTime, Struct, ListOf, MapOf). Zero dependencies.",
+  "keywords": [
+    "circuit-breaker",
+    "codec",
+    "cron",
+    "deep-freeze",
+    "duration",
+    "flow",
+    "functional",
+    "http",
+    "immutable",
+    "lazy",
+    "lens",
+    "list",
+    "middleware",
+    "monad",
+    "nominal-types",
+    "optics",
+    "option",
+    "pattern-matching",
+    "pipe",
+    "record",
+    "result",
+    "retry",
+    "schema",
+    "server",
+    "stream",
+    "task",
+    "ts7",
+    "type-safe",
+    "typescript",
+    "validation",
+    "zero-dependency"
+  ],
+  "homepage": "https://github.com/igorjs/pure-fx#readme",
+  "bugs": {
+    "url": "https://github.com/igorjs/pure-fx/issues"
+  },
+  "license": "Apache-2.0",
+  "author": "igorjs <oss@mail.igorjs.io>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/igorjs/pure-fx.git"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/igorjs"
+  },
+  "files": [
+    "dist/",
+    "LICENSE",
+    "README.md"
+  ],
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -51,93 +104,41 @@
       "import": "./dist/runtime/adapter/workers.js"
     }
   },
-  "files": [
-    "dist/",
-    "LICENSE",
-    "README.md"
-  ],
-  "sideEffects": false,
-  "packageManager": "pnpm@11.0.9",
-  "engines": {
-    "node": ">=22"
-  },
   "scripts": {
-    "check": "tsgo --noEmit",
-    "lint": "biome check",
-    "lint:fix": "biome check --write",
-    "format": "biome format --write",
+    "check": "tsc --noEmit",
+    "lint": "vp check --no-fmt",
+    "lint:fix": "vp check --no-fmt --fix",
+    "format": "vp fmt --write",
     "build": "node scripts/build.mjs",
     "test": "pure-test tests/",
     "test:workers": "node tests/workers/run.mjs",
     "test:conformance": "node scripts/test-conformance.mjs",
     "test:examples": "node scripts/test-examples.mjs",
-    "test:types": "tsgo -p tsconfig.test.json",
+    "test:types": "tsc -p tsconfig.test.json",
     "test:ci": "node scripts/test-ci.mjs",
     "coverage": "c8 --reporter=text --reporter=json-summary -o coverage pure-test tests/",
     "release": "node scripts/release.mjs",
     "prepublishOnly": "node scripts/prepublish.mjs"
   },
-  "keywords": [
-    "functional",
-    "typescript",
-    "immutable",
-    "result",
-    "option",
-    "monad",
-    "task",
-    "stream",
-    "lens",
-    "optics",
-    "schema",
-    "codec",
-    "validation",
-    "retry",
-    "circuit-breaker",
-    "pipe",
-    "flow",
-    "pattern-matching",
-    "http",
-    "server",
-    "middleware",
-    "zero-dependency",
-    "type-safe",
-    "deep-freeze",
-    "record",
-    "list",
-    "lazy",
-    "nominal-types",
-    "cron",
-    "duration",
-    "ts7"
-  ],
-  "author": "igorjs <oss@mail.igorjs.io>",
-  "license": "Apache-2.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/igorjs/pure-fx.git"
-  },
-  "bugs": {
-    "url": "https://github.com/igorjs/pure-fx/issues"
-  },
-  "homepage": "https://github.com/igorjs/pure-fx#readme",
-  "funding": {
-    "type": "github",
-    "url": "https://github.com/sponsors/igorjs"
-  },
   "devDependencies": {
     "@biomejs/biome": "2.4.16",
     "@igorjs/pure-test": "0.4.2",
-    "@typescript/native-preview": "latest",
     "c8": "12.0.0",
     "miniflare": "4.20260603.0",
-    "playwright": "1.60.0"
+    "playwright": "1.60.0",
+    "typescript": "7.0.2",
+    "vite-plus": "1.10.0"
   },
   "peerDependencies": {
-    "typescript": ">=5.7.0"
+    "typescript": ">=6.0.2"
   },
   "peerDependenciesMeta": {
     "typescript": {
       "optional": true
     }
-  }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.0.9"
 }
