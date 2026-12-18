@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.4.14/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "files": {
     "includes": ["src/**/*.ts", "!src/**/*.d.ts", "tests/**"]
   },
@@ -18,23 +18,26 @@
   },
   "linter": {
     "rules": {
-      "recommended": true,
-      "a11y": { "recommended": true },
+      "preset": "recommended",
+      "a11y": { "preset": "recommended" },
       "complexity": {
-        "recommended": true,
+        "preset": "recommended",
         "useLiteralKeys": "off",
-        "noExcessiveCognitiveComplexity": "error"
+        "noExcessiveCognitiveComplexity": "error",
+        "noUselessReturn": "error",
+        "useArraySome": "error",
+        "useArrayFind": "error"
       },
       "correctness": {
-        "recommended": true,
+        "preset": "recommended",
         "noUnusedVariables": "off",
         "noNodejsModules": "off",
         "noUndeclaredDependencies": "off"
       },
-      "performance": { "recommended": true },
-      "security": { "recommended": true },
+      "performance": { "preset": "recommended" },
+      "security": { "preset": "recommended", "noScriptUrl": "error" },
       "style": {
-        "recommended": true,
+        "preset": "recommended",
         "noNonNullAssertion": "off",
         "noParameterAssign": "off",
         "useNamingConvention": "off",
@@ -47,57 +50,53 @@
         "useConsistentBuiltinInstantiation": "error",
         "useThrowOnlyError": "error",
         "useCollapsedElseIf": "error",
-        "noRestrictedTypes": "error"
+        "noRestrictedTypes": "error",
+        "noTernary": "off",
+        "noContinue": "off",
+        "noIncrementDecrement": "off",
+        "noTopLevelLiterals": "off",
+        "noMultiAssign": "error",
+        "noMultilineString": "error",
+        "useDestructuring": "off",
+        "useImportsFirst": "error",
+        "useSpreadOverApply": "error",
+        "noExcessiveClassesPerFile": "off",
+        "noExcessiveLinesPerFile": "off",
+        "noRootType": "off",
+        "useConsistentMethodSignatures": "off",
+        "useErrorCause": "off",
+        "useGlobalThis": "off"
       },
       "suspicious": {
-        "recommended": true,
+        "preset": "recommended",
         "noAssignInExpressions": "off",
         "noExplicitAny": "error",
         "noConsole": "error",
         "noEmptyBlockStatements": "error",
         "noMisleadingCharacterClass": "error",
         "noThenProperty": "error",
-        "useAwait": "off"
-      },
-      "nursery": {
-        "recommended": true,
+        "useAwait": "off",
         "noShadow": "off",
-        "noTernary": "off",
-        "noContinue": "off",
-        "noIncrementDecrement": "off",
-        "noTopLevelLiterals": "off",
-        "useExplicitType": "off",
         "noEqualsToNull": "error",
         "noForIn": "error",
-        "noMultiAssign": "error",
-        "noMultiStr": "error",
         "noProto": "error",
         "noReturnAssign": "error",
-        "noUselessReturn": "error",
-        "useArraySome": "error",
         "useArraySortCompare": "error",
-        "useDestructuring": "off",
-        "useImportsFirst": "error",
-        "useNullishCoalescing": "off",
-        "useSpread": "error",
-        "noExcessiveClassesPerFile": "off",
-        "noImpliedEval": "off",
-        "noExcessiveLinesPerFile": "off",
-        "noScriptUrl": "error",
-        "noFloatingPromises": "error",
-        "noMisusedPromises": "error",
         "noNestedPromises": "off",
         "noParametersOnlyUsedInRecursion": "error",
-        "noRootType": "off",
-        "useConsistentMethodSignatures": "off",
-        "useErrorCause": "off",
-        "useExhaustiveSwitchCases": "off",
-        "useFind": "error",
-        "useGlobalThis": "off",
-        "useRegexpExec": "error",
         "noUndeclaredEnvVars": "off",
         "noUnnecessaryConditions": "off",
         "noDuplicatedSpreadProps": "error"
+      },
+      "nursery": {
+        "preset": "recommended",
+        "useExplicitType": "off",
+        "useNullishCoalescing": "off",
+        "noImpliedEval": "off",
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "useExhaustiveSwitchCases": "off",
+        "useRegexpExec": "error"
       }
     }
   },
@@ -174,14 +173,13 @@
           },
           "suspicious": {
             "noExplicitAny": "off",
-            "noConsole": "off"
+            "noConsole": "off",
+            "noShadow": "off"
           },
           "complexity": {
             "useIndexOf": "off"
           },
-          "nursery": {
-            "noShadow": "off"
-          }
+          "nursery": {}
         }
       }
     },
@@ -213,7 +211,8 @@
             "useConst": "off",
             "useImportType": "off"
           },
-          "nursery": {
+          "nursery": {},
+          "suspicious": {
             "noShadow": "off"
           }
         }

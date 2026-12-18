@@ -73,7 +73,7 @@ function collectSecretNames(workflows) {
     for (const match of text.matchAll(SECRET_REF)) names.add(match[1]);
   }
   names.delete("GITHUB_TOKEN");
-  return [...names].sort();
+  return [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 function sectionOf(markdown, heading) {

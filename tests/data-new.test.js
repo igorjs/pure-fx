@@ -1884,35 +1884,33 @@ describe("Record shape cache", () => {
 });
 
 describe("Prototype-named keys", () => {
-  it.each([
-    "__proto__",
-    "constructor",
-    "toString",
-  ])("discriminatedUnion rejects inherited tag %s", tag => {
-    // Arrange
-    const schema = Schema.discriminatedUnion("type", {
-      a: Schema.object({ type: Schema.literal("a") }),
-    });
-    // Act
-    const result = schema.parse({ type: tag });
-    // Assert
-    expect(result.isErr).toBe(true);
-  });
+  it.each(["__proto__", "constructor", "toString"])(
+    "discriminatedUnion rejects inherited tag %s",
+    tag => {
+      // Arrange
+      const schema = Schema.discriminatedUnion("type", {
+        a: Schema.object({ type: Schema.literal("a") }),
+      });
+      // Act
+      const result = schema.parse({ type: tag });
+      // Assert
+      expect(result.isErr).toBe(true);
+    },
+  );
 
-  it.each([
-    "__proto__",
-    "constructor",
-    "toString",
-  ])("discriminatedUnion matches own mapping key %s", tag => {
-    // Arrange
-    const mapping = Object.create(null);
-    mapping[tag] = Schema.object({ type: Schema.literal(tag) });
-    const schema = Schema.discriminatedUnion("type", mapping);
-    // Act
-    const result = schema.parse(JSON.parse(`{"type":"${tag}"}`));
-    // Assert
-    expect(result.isOk).toBe(true);
-  });
+  it.each(["__proto__", "constructor", "toString"])(
+    "discriminatedUnion matches own mapping key %s",
+    tag => {
+      // Arrange
+      const mapping = Object.create(null);
+      mapping[tag] = Schema.object({ type: Schema.literal(tag) });
+      const schema = Schema.discriminatedUnion("type", mapping);
+      // Act
+      const result = schema.parse(JSON.parse(`{"type":"${tag}"}`));
+      // Assert
+      expect(result.isOk).toBe(true);
+    },
+  );
 
   it("Schema.record keeps an own __proto__ key as data", () => {
     // Arrange
@@ -2018,7 +2016,10 @@ describe("Dict and MapOf key validation", () => {
     const result = D.parse(JSON.parse('{"__proto__":1,"constructor":2}'));
     // Assert
     expect(result.isOk).toBe(true);
-    expect(Object.keys(result.value).sort()).toEqual(["__proto__", "constructor"]);
+    expect(Object.keys(result.value).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual([
+      "__proto__",
+      "constructor",
+    ]);
   });
 
   it("MapOf treats prototype-named keys as data", () => {

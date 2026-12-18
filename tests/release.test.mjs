@@ -421,9 +421,9 @@ describe("runCiRelease", () => {
     expect(
       tree.tree
         .map(e => e.path)
-        .sort()
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
         .join(","),
-    ).toBe([...ALLOWED_RELEASE_FILES].sort().join(","));
+    ).toBe([...ALLOWED_RELEASE_FILES].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(","));
     expect(tree.base_tree).toBe("tree0");
     expect(blobs.some(b => b.includes('"version": "0.4.0"'))).toBe(true);
     expect(blobs.some(b => b.includes("## [0.4.0] - 2026-10-26"))).toBe(true);
