@@ -540,7 +540,7 @@ describe("workflow syntax", () => {
 
   it("release verifies every resolved tag except dev builds", () => {
     // Arrange
-    const resolve = jobBlock(readWorkflow("publish.yml"), "resolve");
+    const resolve = jobBlock(readWorkflow("release.yml"), "resolve");
 
     // Act
     const step = stepContaining(resolve, "verify-release-tag.mjs");
@@ -551,7 +551,7 @@ describe("workflow syntax", () => {
 
   it("release resolve checks out full history", () => {
     // Arrange
-    const resolve = jobBlock(readWorkflow("publish.yml"), "resolve");
+    const resolve = jobBlock(readWorkflow("release.yml"), "resolve");
 
     // Act
     const step = stepContaining(resolve, "actions/checkout");
@@ -562,21 +562,24 @@ describe("workflow syntax", () => {
 
   it("release provenance job creates a draft release", () => {
     // Arrange
-    const job = jobBlock(readWorkflow("publish.yml"), "slsa_provenance");
+    const job = jobBlock(readWorkflow("release.yml"), "slsa_provenance");
 
     // Act and Assert
     expect(job).toContain("draft-release: true");
   });
 
-  it("release publishes the draft with the workflow token", () => {
+  it("release publishes the draft with an App token, not the workflow token", () => {
     // Arrange
-    const job = jobBlock(readWorkflow("publish.yml"), "publish-gh");
+    const job = jobBlock(readWorkflow("release.yml"), "publish-gh");
 
     // Act
+    const tokenStep = stepContaining(job, "actions/create-github-app-token");
     const releaseStep = stepContaining(job, "softprops/action-gh-release");
+    const id = /^\s*id:\s*(\S+)/m.exec(tokenStep)?.[1] ?? "";
 
     // Assert
-    expect(releaseStep).toContain(`token: ${expr("github.token")}`);
+    expect(id).not.toBe("");
+    expect(releaseStep).toContain(`token: ${expr(`steps.${id}.outputs.token`)}`);
     expect(releaseStep).toContain("draft: false");
   });
 
@@ -589,8 +592,8 @@ describe("workflow syntax", () => {
     const jsr = jobBlock(text, "publish-jsr");
 
     // Assert
-    expect(/^ {4}if:.*!contains\(needs\.resolve\.outputs\.tag, 'dev-'\)/m.test(npm)).toBe(true);
-    expect(/^ {4}if:.*!contains\(needs\.resolve\.outputs\.tag, 'dev-'\)/m.test(jsr)).toBe(true);
+    expect(/^ {4}if:.*!github\.event\.release\.prerelease/m.test(npm)).toBe(true);
+    expect(/^ {4}if:.*!github\.event\.release\.prerelease/m.test(jsr)).toBe(true);
   });
 
   it("publish smoke job waits for npm publish and has a timeout", () => {
