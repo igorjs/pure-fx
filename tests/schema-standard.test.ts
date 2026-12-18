@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { Schema, type StandardSchemaV1 } from "../src/index.js";
 
 const User = Schema.object({ name: Schema.string });

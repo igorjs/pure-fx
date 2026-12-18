@@ -222,8 +222,7 @@ jobs:
       provenance-name: provenance-${{ needs.resolve.outputs.version }}.intoto.jsonl
 
   # ── Attach tarball + sha256 + provenance to the GH release ─────────
-  # softprops/action-gh-release matches the draft by tag_name, uploads the
-  # assets and publishes it (draft: false) with the built-in workflow token.
+  # Upload the package assets and publish the draft created by SLSA.
   publish-gh:
     needs: [resolve, build, slsa_provenance]
     runs-on: ubuntu-latest
@@ -268,17 +267,25 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Attach assets to GitHub release
-        uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
-        with:
-          tag_name: ${{ needs.resolve.outputs.tag }}
-          token: ${{ github.token }}
-          draft: false
-          files: |
-            dist-release/*.tgz
-            dist-release/*.tgz.sha256
-            dist-release/sbom.cdx.json
-          fail_on_unmatched_files: true
-          prerelease: ${{ contains(needs.resolve.outputs.tag, 'dev-') || contains(needs.resolve.outputs.tag, '-alpha') || contains(needs.resolve.outputs.tag, '-beta') || contains(needs.resolve.outputs.tag, '-rc') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          RELEASE_PRERELEASE: ${{ contains(needs.resolve.outputs.tag, 'dev-') || contains(needs.resolve.outputs.tag, '-alpha') || contains(needs.resolve.outputs.tag, '-beta') || contains(needs.resolve.outputs.tag, '-rc') }}
+        run: |
+          shopt -s nullglob
+          assets=(dist-release/*.tgz dist-release/*.tgz.sha256 dist-release/sbom.cdx.json)
+          if [[ ! -f dist-release/sbom.cdx.json ]] || \
+            ! compgen -G 'dist-release/*.tgz' >/dev/null || \
+            ! compgen -G 'dist-release/*.tgz.sha256' >/dev/null; then
+            echo "Expected release assets are missing" >&2
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" --clobber "${assets[@]}"
+          if [[ "$RELEASE_PRERELEASE" == "true" ]]; then
+            gh release edit "$RELEASE_TAG" --draft=false --prerelease
+          else
+            gh release edit "$RELEASE_TAG" --draft=false
+          fi
 
   # ── Detect publish targets from source ─────────────────────────────
   detect:
