@@ -10,6 +10,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { createCommerce, errorStatus } from "../examples/commerce/domain.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const STARTUP_TIMEOUT_MS = 15_000;
@@ -103,6 +104,56 @@ const expectError = (res, status, tag, code, label) => {
   assertEqual([res.body.error.tag, res.body.error.code], [tag, code], `${label} error`);
 };
 
+const commerceDomainChecks = async () => {
+  let nextId = 0;
+  let attempts = 0;
+  const retrying = createCommerce({
+    id: () => `test-${++nextId}`,
+    paymentProvider: async () => {
+      attempts++;
+      if (attempts < 3) throw new Error("temporary provider error");
+      return { accepted: true, reference: "provider-ref" };
+    },
+  });
+  const order = retrying.createOrder({
+    customerEmail: "buyer@example.com",
+    items: [{ productId: "coffee", quantity: 1 }],
+  });
+  assertEqual(order.isOk, true, "commerce domain create order");
+  const payment = await retrying.payOrder(order.value.id).run();
+  assertEqual([payment.isOk, attempts, payment.value.status], [true, 3, "paid"], "commerce retries transient payment failure");
+  await retrying.payOrder(order.value.id).run();
+  assertEqual(attempts, 3, "commerce payment idempotency");
+
+  const stockBefore = [...retrying.productList()].find(product => product.id === "coffee").stock;
+  const invalid = retrying.createOrder({
+    customerEmail: "buyer@example.com",
+    items: [{ productId: "coffee", quantity: 100 }],
+  });
+  assertEqual(invalid.isErr, true, "commerce domain rejects excess stock");
+  assertEqual([...retrying.productList()].find(product => product.id === "coffee").stock, stockBefore, "commerce failed order leaves stock unchanged");
+
+  let circuitId = 0;
+  let providerCalls = 0;
+  const failing = createCommerce({
+    id: () => `failure-${++circuitId}`,
+    paymentProvider: async () => {
+      providerCalls++;
+      throw new Error("provider down");
+    },
+  });
+  let lastPayment;
+  for (let index = 0; index < 3; index++) {
+    const current = failing.createOrder({
+      customerEmail: "buyer@example.com",
+      items: [{ productId: "coffee", quantity: 1 }],
+    });
+    lastPayment = await failing.payOrder(current.value.id).run();
+  }
+  assertEqual([providerCalls, failing.metrics().paymentCircuit], [9, "open"], "commerce circuit opens after repeated failures");
+  assertEqual(errorStatus(lastPayment.error), 503, "commerce payment failure status");
+};
+
 // ── Example checks ──────────────────────────────────────────────────────────
 
 const restApi = async base => {
@@ -136,8 +187,67 @@ const restApi = async base => {
   assertEqual((await call(base, "GET", "/notes")).body, [], "invalid input stored nothing");
 };
 
+const commerceApi = async base => {
+  const products = await call(base, "GET", "/products");
+  assertEqual(products.body.length, 3, "commerce catalog");
+  assertEqual(products.body[0].id, "coffee", "commerce first product");
+
+  const created = await call(base, "POST", "/orders", {
+    customerEmail: "buyer@example.com",
+    items: [
+      { productId: "coffee", quantity: 2 },
+      { productId: "mug", quantity: 1 },
+    ],
+  });
+  assertEqual(created.status, 201, "commerce create status");
+  assertEqual([created.body.totalCents, created.body.total, created.body.status], [6000, "60.00", "pending"], "commerce order summary");
+  const id = created.body.id;
+
+  assertEqual((await call(base, "GET", `/orders/${id}`)).body, created.body, "commerce get order");
+  expectError(await call(base, "POST", "/orders", {
+    customerEmail: "bad-email",
+    items: [{ productId: "coffee", quantity: 1 }],
+  }), 400, "InvalidInput", "INVALID_INPUT", "commerce invalid email");
+  expectError(await call(base, "POST", "/orders", {
+    customerEmail: "buyer@example.com",
+    items: [{ productId: "unknown", quantity: 1 }],
+  }), 404, "ProductNotFound", "PRODUCT_NOT_FOUND", "commerce missing product");
+  expectError(await call(base, "POST", "/orders", {
+    customerEmail: "buyer@example.com",
+    items: [{ productId: "coffee", quantity: 100 }],
+  }), 409, "OutOfStock", "OUT_OF_STOCK", "commerce stock validation");
+
+  const paid = await call(base, "POST", `/orders/${id}/pay`);
+  assertEqual([paid.status, paid.body.status, paid.body.total], [200, "paid", "60.00"], "commerce payment");
+  assertEqual((await call(base, "POST", `/orders/${id}/pay`)).body, paid.body, "commerce idempotent payment");
+  assertEqual((await call(base, "GET", "/metrics")).body.paymentAttempts, 1, "commerce payment attempts");
+
+  const cancellable = await call(base, "POST", "/orders", {
+    customerEmail: "buyer@example.com",
+    items: [{ productId: "filter", quantity: 2 }],
+  });
+  assertEqual(cancellable.status, 201, "commerce second order");
+  const cancelled = await call(base, "POST", `/orders/${cancellable.body.id}/cancel`, { reason: "changed mind" });
+  assertEqual([cancelled.status, cancelled.body.status], [200, "cancelled"], "commerce cancellation");
+  expectError(await call(base, "POST", `/orders/${cancellable.body.id}/pay`), 409, "InvalidOrderState", "INVALID_ORDER_STATE", "commerce pay cancelled");
+
+  const eventTags = (await call(base, "GET", "/events")).body.map(event => event.tag);
+  assertEqual(eventTags, ["OrderCreated", "PaymentCompleted", "OrderCreated", "OrderCancelled"], "commerce event history");
+  assertEqual((await call(base, "GET", "/events/summary")).body, {
+    total: 4,
+    OrderCreated: 2,
+    PaymentCompleted: 1,
+    OrderCancelled: 1,
+  }, "commerce streamed event summary");
+  assertEqual((await call(base, "GET", "/orders")).body.length, 2, "commerce order list");
+  expectError(await call(base, "GET", "/orders/missing"), 404, "OrderNotFound", "ORDER_NOT_FOUND", "commerce missing order");
+};
+
 /** HTTP examples: one entry per example, each with its own process and data. */
-const EXAMPLES = [{ name: "rest-api", entry: "examples/rest-api/server.mjs", check: restApi }];
+const EXAMPLES = [
+  { name: "rest-api", entry: "examples/rest-api/server.mjs", check: restApi },
+  { name: "commerce", entry: "examples/commerce/server.mjs", check: commerceApi },
+];
 
 // ── CLI example ─────────────────────────────────────────────────────────────
 
@@ -145,8 +255,8 @@ const CLI_ENTRY = "examples/cli/notes-cli.mjs";
 const USER_ERROR_EXIT_CODE = 2;
 const DEFECT_EXIT_CODE = 1;
 
-const runCli = (lane, args, env = {}) => {
-  const run = spawnSync(lane.command, [CLI_ENTRY, ...args], {
+const runCli = (lane, args, env = {}, entry = CLI_ENTRY) => {
+  const run = spawnSync(lane.command, [entry, ...args], {
     cwd: ROOT,
     encoding: "utf8",
     timeout: REQUEST_TIMEOUT_MS,
@@ -175,6 +285,17 @@ const cliChecks = lane => {
   const crash = runCli(lane, ["add", "x"], { NOTES_CLI_CRASH: "1" });
   assertEqual(crash.code, DEFECT_EXIT_CODE, "unexpected error exit code");
   assertIncludes(crash.stderr, "unexpected error: crash requested", "unexpected error stderr");
+};
+
+const commerceCliChecks = lane => {
+  const commerceEntry = "examples/commerce/cli.mjs";
+  const catalog = runCli(lane, ["catalog"], {}, commerceEntry);
+  assertEqual(catalog.code, 0, "commerce CLI catalog exit code");
+  assertIncludes(catalog.stdout, "House coffee beans", "commerce CLI catalog output");
+
+  const demo = runCli(lane, ["demo"], {}, commerceEntry);
+  assertEqual(demo.code, 0, "commerce CLI demo exit code");
+  assertIncludes(demo.stdout, '"status": "paid"', "commerce CLI demo payment");
 };
 
 // ── Workers example ─────────────────────────────────────────────────────────
@@ -247,6 +368,9 @@ const hasMiniflare = async () => {
 
 // ── Runner ──────────────────────────────────────────────────────────────────
 
+await commerceDomainChecks();
+console.log("ok   commerce domain");
+
 const runLane = async lane => {
   for (const example of EXAMPLES) {
     const { child, url } = await start(lane, example.entry);
@@ -260,6 +384,8 @@ const runLane = async lane => {
   }
   cliChecks(lane);
   console.log(`ok   ${lane.name} cli`);
+  commerceCliChecks(lane);
+  console.log(`ok   ${lane.name} commerce-cli`);
 };
 
 let passed = 0;

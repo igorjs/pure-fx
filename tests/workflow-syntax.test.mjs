@@ -73,7 +73,7 @@ function collectSecretNames(workflows) {
     for (const match of text.matchAll(SECRET_REF)) names.add(match[1]);
   }
   names.delete("GITHUB_TOKEN");
-  return [...names].sort();
+  return [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 function sectionOf(markdown, heading) {
@@ -397,6 +397,21 @@ describe("workflow syntax", () => {
     // Assert
     expect(unparsed.map(({ path }) => path)).toEqual([]);
     expect(missing).toEqual([]);
+  });
+
+  it("runtime aggregate includes every claimed verification lane", () => {
+    // Arrange
+    const ci = readWorkflow("ci.yml");
+    const aggregate = jobBlock(ci, "runtime-conformance");
+
+    // Act and Assert
+    expect(aggregate).toContain("if: always()");
+    expect(aggregate).toContain("integration-node");
+    expect(aggregate).toContain("integration-bun");
+    expect(aggregate).toContain("integration-workers");
+    expect(aggregate).toContain("integration-browser");
+    expect(aggregate).toContain("lint-and-test");
+    expect(aggregate).toContain('job.result !== "success"');
   });
 
   it("every action is pinned to a commit SHA", () => {

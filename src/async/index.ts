@@ -126,6 +126,8 @@ export { StateMachine } from "./state-machine.js";
 export { Stream } from "./stream.js";
 /** Lazy, composable async computation that returns Result on run. */
 export { Task } from "./task.js";
+/** Promise-backed Result with chainable async operations. */
+export { ResultAsync, fromPromise, fromSafePromise, fromThrowable } from "./result-async.js";
 /** Create a TaskLike from a run function. */
 export { makeTask } from "./task-like.js";
 /** Shared structural interface for Task-shaped values with a `.run()` method. */

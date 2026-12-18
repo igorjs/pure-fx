@@ -53,6 +53,12 @@ export interface Ok<T, E> {
   mapErr<F>(fn: (error: E) => F): Result<T, F>;
   /** Chain into a dependent computation that may fail. */
   flatMap<U>(fn: (value: T) => Result<U, E>): Result<U, E>;
+  /** Alias for `flatMap`. */
+  andThen<U, F>(fn: (value: T) => Result<U, F>): Result<U, E | F>;
+  /** Recover from an error with another Result. */
+  orElse<U, F>(fn: (error: E) => Result<U, F>): Result<T | U, F>;
+  /** Run a fallible check and keep this success value. */
+  andThrough<F>(fn: (value: T) => Result<unknown, F>): Result<T, E | F>;
   /** Run a side-effect on the success value without altering the Result. */
   tap(fn: (value: T) => void): Result<T, E>;
   /** No-op on `Ok`: no error to tap. */
@@ -110,6 +116,9 @@ export interface Err<T, E> {
   mapErr<F>(fn: (error: E) => F): Result<T, F>;
   /** Short-circuit: propagate this `Err` without calling `fn`. */
   flatMap<U>(fn: (value: T) => Result<U, E>): Result<U, E>;
+  andThen<U, F>(fn: (value: T) => Result<U, F>): Result<U, E | F>;
+  orElse<U, F>(fn: (error: E) => Result<U, F>): Result<T | U, F>;
+  andThrough<F>(fn: (value: T) => Result<unknown, F>): Result<T, E | F>;
   /** No-op on `Err`: no value to tap. */
   tap(fn: (value: T) => void): Result<T, E>;
   /** Run a side-effect on the error without altering the Result. */
@@ -201,6 +210,16 @@ class OkImpl<T, E> implements Ok<T, E>, ResultMethods<T, E> {
   flatMap<U>(fn: (value: T) => Result<U, E>): Result<U, E> {
     return fn(this.value);
   }
+  andThen<U, F>(fn: (value: T) => Result<U, F>): Result<U, E | F> {
+    return fn(this.value);
+  }
+  orElse<U, F>(_fn: (error: E) => Result<U, F>): Result<T | U, F> {
+    return castOk(this);
+  }
+  andThrough<F>(fn: (value: T) => Result<unknown, F>): Result<T, E | F> {
+    const result = fn(this.value);
+    return result.isErr ? castErr(result) : this;
+  }
   tap(fn: (value: T) => void): Result<T, E> {
     fn(this.value);
     return this;
@@ -261,6 +280,15 @@ class ErrImpl<T, E> implements Err<T, E>, ResultMethods<T, E> {
     return new ErrImpl(fn(this.error));
   }
   flatMap<U>(_fn: (value: T) => Result<U, E>): Result<U, E> {
+    return castErr(this);
+  }
+  andThen<U, F>(_fn: (value: T) => Result<U, F>): Result<U, E | F> {
+    return castErr(this);
+  }
+  orElse<U, F>(fn: (error: E) => Result<U, F>): Result<T | U, F> {
+    return fn(this.error);
+  }
+  andThrough<F>(_fn: (value: T) => Result<unknown, F>): Result<T, E | F> {
     return castErr(this);
   }
   tap(_fn: (value: T) => void): Result<T, E> {
@@ -475,6 +503,8 @@ export const Result: {
   readonly fromNullable: <T, E>(value: T | null | undefined, onNull: () => E) => Result<T, E>;
   /** Collect an array of Results into a Result of array. Short-circuits on first Err. */
   readonly collect: <T, E>(results: readonly Result<T, E>[]) => Result<readonly T[], E>;
+  /** Alias for `collect`, matching the common Result.combine name. */
+  readonly combine: <T, E>(results: readonly Result<T, E>[]) => Result<readonly T[], E>;
   /** Alias for collect. */
   readonly sequence: <T, E>(results: readonly Result<T, E>[]) => Result<readonly T[], E>;
   /** Map each item through a fallible function, collecting results. */
@@ -496,6 +526,7 @@ export const Result: {
   tryCatch,
   fromNullable,
   collect: collectResults,
+  combine: collectResults,
   sequence: collectResults,
   traverse: traverseResults,
   partition: partitionResults,

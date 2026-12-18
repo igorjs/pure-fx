@@ -12,6 +12,7 @@
  */
 
 import {
+  Crypto,
   DateTime,
   DateTimeValue,
   Dict,
@@ -28,9 +29,92 @@ import {
   Str,
   Struct,
   TypeDef,
+  UUID,
+  UUIDv1,
+  UUIDv2,
+  UUIDv3,
+  UUIDv4,
+  UUIDv5,
+  UUIDv6,
+  UUIDv7,
+  UUIDv8,
   Vec,
 } from "@igorjs/pure-fx";
 import { describe, expect, it } from "@igorjs/pure-test";
+
+describe("UUID", () => {
+  it("parses UUID values and rejects invalid strings", () => {
+    expect(UUID.parse("550e8400-e29b-41d4-a716-446655440000").isOk).toBe(true);
+    expect(UUID.parse("not-a-uuid").isErr).toBe(true);
+  });
+
+  it("generates UUID v4 through the crypto helper", () => {
+    const id = Crypto.uuidV4().unwrap();
+    expect(UUIDv4.is(id)).toBe(true);
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  });
+
+  it("validates each standardized UUID version", () => {
+    const validators = [UUIDv1, UUIDv2, UUIDv3, UUIDv4, UUIDv5, UUIDv6, UUIDv7, UUIDv8];
+    for (const [index, validator] of validators.entries()) {
+      const version = index + 1;
+      const value = `550e8400-e29b-${version}1d4-a716-446655440000`;
+      expect(validator.is(value)).toBe(true);
+      expect(UUID.is(value)).toBe(true);
+    }
+    expect(UUID.is("00000000-0000-0000-0000-000000000000")).toBe(true);
+    expect(UUID.is("ffffffff-ffff-ffff-ffff-ffffffffffff")).toBe(true);
+  });
+
+  it("generates UUID versions 1 through 8", async () => {
+    const common = { timestamp: 1_700_000_000_000, nodeId: 0x010203040506n, clockSequence: 7 };
+    const generated = [
+      Crypto.uuidV1(common),
+      Crypto.uuidV2({ ...common, localId: 42, domain: 0 }),
+      Crypto.uuidV3("6ba7b810-9dad-11d1-80b4-00c04fd430c8", "www.example.com"),
+      Crypto.uuidV4(),
+      await Crypto.uuidV5("6ba7b810-9dad-11d1-80b4-00c04fd430c8", "www.example.com"),
+      Crypto.uuidV6(common),
+      Crypto.uuidV7(1_700_000_000_000),
+      Crypto.uuidV8({ customA: 0n, customB: 0, customC: 0n }),
+    ];
+    const validators = [UUIDv1, UUIDv2, UUIDv3, UUIDv4, UUIDv5, UUIDv6, UUIDv7, UUIDv8];
+    for (const [index, result] of generated.entries()) {
+      expect(result.isOk).toBe(true);
+      expect(validators[index].is(result.value)).toBe(true);
+    }
+  });
+
+  it("matches RFC 9562 name-based UUID vectors", async () => {
+    const namespace = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+    expect(Crypto.uuidV3(namespace, "www.example.com").value).toBe(
+      "5df41881-3aed-3515-88a7-2f4a814cf09e",
+    );
+    expect((await Crypto.uuidV5(namespace, "www.example.com")).value).toBe(
+      "2ed6657d-e927-568b-95e1-2665a8aea6a2",
+    );
+  });
+
+  it("matches RFC 9562 time-based UUID vectors", async () => {
+    const common = {
+      timestamp: 1_645_557_742_000,
+      nodeId: 0x9f6bdeced846n,
+      clockSequence: 0x33c8,
+    };
+    expect(Crypto.uuidV1(common).value).toBe("c232ab00-9414-11ec-b3c8-9f6bdeced846");
+    expect(Crypto.uuidV6(common).value).toBe("1ec9414c-232a-6b00-b3c8-9f6bdeced846");
+  });
+
+  it("packs UUID v8 custom fields using the RFC 9562 layout", () => {
+    expect(
+      Crypto.uuidV8({ customA: 0x5c146b143c52n, customB: 0xafd, customC: 0x138a375d0df1fbf6n })
+        .value,
+    ).toBe("5c146b14-3c52-8afd-938a-375d0df1fbf6");
+    expect(Crypto.uuidV8({ customA: 1n << 48n }).isErr).toBe(true);
+    expect(Crypto.uuidV8({ customB: 0x1000 }).isErr).toBe(true);
+    expect(Crypto.uuidV8({ customC: 1n << 62n }).isErr).toBe(true);
+  });
+});
 
 // ── DateTimeValue ─────────────────────────────────────────────────────────────
 

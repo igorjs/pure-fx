@@ -42,23 +42,29 @@ export class Str extends StrBase {}
 const NumBase: TypeDefClass<"Num", number> = TypeDef("Num", Schema.number);
 
 /**
- * Any JS `number` value (excluding `NaN`). Permits non-integers and
- * infinities; use {@link Int} or {@link UInt} for integer constraints.
+ * Any finite JS `number` value. Use the bounded integer and float types
+ * when a protocol or storage format needs a specific numeric range.
+ *
+ * @deprecated Prefer `Float64` for the finite JS number range or a fixed-width
+ * integer type when a protocol specifies integer bounds.
  *
  * @example
  * ```ts
  * Num.parse(1.5);    // Ok
- * Num.parse(NaN);    // Err
+ * Num.parse(Infinity); // Err
  * ```
  */
 export class Num extends NumBase {}
 
 // Why: JSR requires the superclass to be a typed variable, not a call.
-const IntBase: TypeDefClass<"Int", number> = TypeDef("Int", Schema.int);
+const int32Schema = Schema.int.refine(
+  n => n >= -2_147_483_648 && n <= 2_147_483_647,
+  "signed 32-bit integer",
+);
+const IntBase: TypeDefClass<"Int", number> = TypeDef("Int", int32Schema);
 
 /**
- * An integer `number` (no fractional part). Backed by `Schema.int`, so
- * `Number.isInteger(value)` must hold.
+ * Alias for a signed 32-bit integer, represented as a JS `number`.
  *
  * @example
  * ```ts
@@ -69,14 +75,14 @@ const IntBase: TypeDefClass<"Int", number> = TypeDef("Int", Schema.int);
 export class Int extends IntBase {}
 
 // Why: JSR requires the superclass to be a typed variable, not a call.
-const UIntBase: TypeDefClass<"UInt", number> = TypeDef(
-  "UInt",
-  Schema.int.refine(n => n >= 0, "non-negative"),
+const uint32Schema = Schema.int.refine(
+  n => n >= 0 && n <= 4_294_967_295,
+  "unsigned 32-bit integer",
 );
+const UIntBase: TypeDefClass<"UInt", number> = TypeDef("UInt", uint32Schema);
 
 /**
- * A non-negative integer (`>= 0`). Combines `Schema.int` with a
- * non-negativity refinement.
+ * Alias for an unsigned 32-bit integer, represented as a JS `number`.
  *
  * @example
  * ```ts
@@ -85,6 +91,47 @@ const UIntBase: TypeDefClass<"UInt", number> = TypeDef(
  * ```
  */
 export class UInt extends UIntBase {}
+
+const int8Schema = Schema.int.refine(n => n >= -128 && n <= 127, "signed 8-bit integer");
+const int16Schema = Schema.int.refine(n => n >= -32_768 && n <= 32_767, "signed 16-bit integer");
+const uint8Schema = Schema.int.refine(n => n >= 0 && n <= 255, "unsigned 8-bit integer");
+const uint16Schema = Schema.int.refine(n => n >= 0 && n <= 65_535, "unsigned 16-bit integer");
+const int64Schema = Schema.guard(
+  (value): value is bigint =>
+    typeof value === "bigint" && value >= -(1n << 63n) && value <= (1n << 63n) - 1n,
+  "signed 64-bit bigint",
+);
+const uint64Schema = Schema.guard(
+  (value): value is bigint => typeof value === "bigint" && value >= 0n && value <= (1n << 64n) - 1n,
+  "unsigned 64-bit bigint",
+);
+const float32Schema = Schema.number.refine(
+  value => Math.abs(value) <= 3.4028234663852886e38,
+  "finite Float32 range",
+);
+const float64Schema = Schema.number;
+
+const Int8Base: TypeDefClass<"Int8", number> = TypeDef("Int8", int8Schema);
+const Int16Base: TypeDefClass<"Int16", number> = TypeDef("Int16", int16Schema);
+const Int32Base: TypeDefClass<"Int32", number> = TypeDef("Int32", int32Schema);
+const Int64Base: TypeDefClass<"Int64", bigint> = TypeDef("Int64", int64Schema);
+const UInt8Base: TypeDefClass<"UInt8", number> = TypeDef("UInt8", uint8Schema);
+const UInt16Base: TypeDefClass<"UInt16", number> = TypeDef("UInt16", uint16Schema);
+const UInt32Base: TypeDefClass<"UInt32", number> = TypeDef("UInt32", uint32Schema);
+const UInt64Base: TypeDefClass<"UInt64", bigint> = TypeDef("UInt64", uint64Schema);
+const Float32Base: TypeDefClass<"Float32", number> = TypeDef("Float32", float32Schema);
+const Float64Base: TypeDefClass<"Float64", number> = TypeDef("Float64", float64Schema);
+
+export class Int8 extends Int8Base {}
+export class Int16 extends Int16Base {}
+export class Int32 extends Int32Base {}
+export class Int64 extends Int64Base {}
+export class UInt8 extends UInt8Base {}
+export class UInt16 extends UInt16Base {}
+export class UInt32 extends UInt32Base {}
+export class UInt64 extends UInt64Base {}
+export class Float32 extends Float32Base {}
+export class Float64 extends Float64Base {}
 
 // Why: JSR requires the superclass to be a typed variable, not a call.
 const BoolBase: TypeDefClass<"Bool", boolean> = TypeDef("Bool", Schema.boolean);

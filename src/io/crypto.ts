@@ -10,14 +10,40 @@
  * (RSA-OAEP), key derivation (PBKDF2, HKDF), key exchange (ECDH), key
  * management (generate, import, export, wrap, unwrap), and random generation.
  *
- * All async operations return TaskLike. All fallible sync operations return
- * Result. Uses only web standard APIs available in Node 22+ and Bun.
+ * Most async operations return TaskLike and sync fallible operations return
+ * Result. UUID v5 returns ResultAsync because its Web Crypto digest is async.
+ * Uses web standard APIs available in Node 22+ and Bun.
  */
 
+import { ResultAsync } from "../async/result-async.js";
 import { makeTask, type TaskLike } from "../async/task-like.js";
 import type { Result } from "../core/result.js";
 import { Err, Ok } from "../core/result.js";
 import { ErrType, type ErrTypeConstructor } from "../types/error.js";
+import {
+  UUIDv1,
+  UUIDv2,
+  UUIDv3,
+  UUIDv4,
+  type UUIDv4Value,
+  UUIDv5,
+  UUIDv6,
+  UUIDv7,
+  UUIDv8,
+} from "../types/runtime/uuid.js";
+import {
+  generateUUIDv1,
+  generateUUIDv2,
+  generateUUIDv3,
+  generateUUIDv4,
+  generateUUIDv5,
+  generateUUIDv6,
+  generateUUIDv7,
+  generateUUIDv8,
+  type UUIDTimeOptions,
+  type UUIDv2Options,
+  type UUIDv8Options,
+} from "./uuid-generator.js";
 
 // ── Error types ─────────────────────────────────────────────────────────────
 
@@ -62,6 +88,34 @@ export interface CryptoKeyPairDescriptor {
   readonly privateKey: CryptoKeyDescriptor;
 }
 
+/** Parameters for Argon2 key derivation on runtimes that implement it. */
+export interface Argon2Options {
+  /** Argon2 variant. Defaults to Argon2id. */
+  readonly variant?: "Argon2d" | "Argon2i" | "Argon2id";
+  /** Memory cost in kibibytes. */
+  readonly memoryKiB: number;
+  /** Number of iterations. */
+  readonly passes: number;
+  /** Degree of parallelism. */
+  readonly parallelism: number;
+  /** Requested output length in bits. */
+  readonly bits: number;
+  /** Optional associated data. */
+  readonly associatedData?: Uint8Array;
+  /** Optional secret value. */
+  readonly secretValue?: Uint8Array;
+  /** Argon2 version. Defaults to 19. */
+  readonly version?: number;
+}
+
+/** Options for key generation and import. Keys are non-extractable by default. */
+export interface CryptoKeyOptions {
+  readonly extractable?: boolean;
+}
+
+/** UUID v1/v6 generation settings. Defaults use the current time and random node state. */
+export type { UUIDTimeOptions, UUIDv2Options, UUIDv8Options } from "./uuid-generator.js";
+
 interface SubtleCrypto {
   digest(algorithm: string, data: Uint8Array): Promise<ArrayBuffer>;
   sign(
@@ -91,7 +145,7 @@ interface SubtleCrypto {
     keyUsages: readonly KeyUsage[],
   ): Promise<CryptoKeyDescriptor | CryptoKeyPairDescriptor>;
   importKey(
-    format: KeyFormat,
+    format: KeyFormat | "raw-secret",
     keyData: Uint8Array | Record<string, unknown>,
     algorithm: string | Record<string, unknown>,
     extractable: boolean,
@@ -157,6 +211,75 @@ const cryptoTask = <T>(fn: () => Promise<T>): TaskLike<T, ErrType<"CryptoError">
     }
   });
 
+const cryptoResult = <T>(fn: () => T): Result<T, ErrType<"CryptoError">> => {
+  try {
+    return Ok(fn());
+  } catch (e) {
+    return Err(wrapErr(e));
+  }
+};
+
+const cryptoAsyncResult = <T>(fn: () => Promise<T>): ResultAsync<T, ErrType<"CryptoError">> =>
+  ResultAsync.fromPromise(Promise.resolve().then(fn), wrapErr);
+
+const getCryptoRuntimeName = (): string => {
+  const runtime = globalThis as unknown as {
+    Bun?: unknown;
+    process?: { version?: string };
+    navigator?: unknown;
+  };
+  if (runtime.Bun !== undefined) return "Bun";
+  if (runtime.process?.version !== undefined) return `Node.js ${runtime.process.version}`;
+  if (runtime.navigator !== undefined) return "Web Crypto runtime";
+  return "current runtime";
+};
+
+const deriveArgon2Bits = async (
+  password: string | Uint8Array,
+  salt: Uint8Array,
+  options: Argon2Options,
+): Promise<Uint8Array> => {
+  const subtle = getCrypto().subtle;
+  const variant = options.variant ?? "Argon2id";
+  const subtleConstructor = (
+    globalThis as unknown as {
+      SubtleCrypto?: { supports?: (operation: string, algorithm: string) => boolean };
+    }
+  ).SubtleCrypto;
+  const unsupported = () =>
+    new Error(`${variant} is not implemented for the ${getCryptoRuntimeName()} runtime`);
+
+  if (subtleConstructor?.supports?.("importKey", variant) === false) throw unsupported();
+
+  try {
+    const baseKey = await subtle.importKey("raw-secret", toBytes(password), variant, false, [
+      "deriveBits",
+    ]);
+    const params = {
+      name: variant,
+      nonce: salt,
+      memory: options.memoryKiB,
+      passes: options.passes,
+      parallelism: options.parallelism,
+      ...(options.associatedData === undefined ? {} : { associatedData: options.associatedData }),
+      ...(options.secretValue === undefined ? {} : { secretValue: options.secretValue }),
+      version: options.version ?? 19,
+    };
+    return new Uint8Array(await subtle.deriveBits(params, baseKey, options.bits));
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.name === "NotSupportedError" ||
+        (error.name === "TypeError" &&
+          error.message.includes("format") &&
+          error.message.includes("SubtleCrypto.importKey")))
+    ) {
+      throw unsupported();
+    }
+    throw error;
+  }
+};
+
 // ── Crypto ──────────────────────────────────────────────────────────────────
 
 /**
@@ -168,7 +291,14 @@ const cryptoTask = <T>(fn: () => Promise<T>): TaskLike<T, ErrType<"CryptoError">
  * @example
  * ```ts
  * // Random
- * Crypto.uuid();                         // 'f47ac10b-58cc-...'
+ * Crypto.uuidV4().unwrap();
+ * Crypto.uuidV1().unwrap();
+ * Crypto.uuidV2({ localId: 42, domain: 0 }).unwrap();
+ * Crypto.uuidV3(namespace, name).unwrap();
+ * await Crypto.uuidV5(namespace, name);
+ * Crypto.uuidV6().unwrap();
+ * Crypto.uuidV7().unwrap();
+ * Crypto.uuidV8({ customA: 1n, customB: 2, customC: 3n }).unwrap();
  * Crypto.randomBytes(32);                // Ok(Uint8Array[32])
  * Crypto.randomInt(1, 100);              // Ok(42)
  *
@@ -189,8 +319,38 @@ const cryptoTask = <T>(fn: () => Promise<T>): TaskLike<T, ErrType<"CryptoError">
  */
 export const Crypto: {
   // ── Random ──
-  /** Generate a random UUID v4. Never fails. */
-  readonly uuid: () => string;
+  /** Generate a random UUID v4 using Web Crypto. */
+  readonly uuidV4: () => Result<UUIDv4Value, ErrType<"CryptoError">>;
+  /** Generate a UUID v1 using a timestamp, clock sequence, and random node ID. */
+  readonly uuidV1: (
+    options?: UUIDTimeOptions,
+  ) => Result<ReturnType<typeof UUIDv1.unsafe>, ErrType<"CryptoError">>;
+  /** Generate a DCE Security UUID v2 from a local identifier and domain. */
+  readonly uuidV2: (
+    options: UUIDv2Options,
+  ) => Result<ReturnType<typeof UUIDv2.unsafe>, ErrType<"CryptoError">>;
+  /** Generate a deterministic name-based UUID v3 using MD5. MD5 is not for security. */
+  readonly uuidV3: (
+    namespace: string,
+    name: string,
+  ) => Result<ReturnType<typeof UUIDv3.unsafe>, ErrType<"CryptoError">>;
+  /** Generate a deterministic name-based UUID v5 using SHA-1. SHA-1 is not for security. */
+  readonly uuidV5: (
+    namespace: string,
+    name: string,
+  ) => ResultAsync<ReturnType<typeof UUIDv5.unsafe>, ErrType<"CryptoError">>;
+  /** Generate a UUID v6 using a reordered Gregorian timestamp. */
+  readonly uuidV6: (
+    options?: UUIDTimeOptions,
+  ) => Result<ReturnType<typeof UUIDv6.unsafe>, ErrType<"CryptoError">>;
+  /** Generate a Unix timestamp-based UUID v7. */
+  readonly uuidV7: (
+    timestamp?: number,
+  ) => Result<ReturnType<typeof UUIDv7.unsafe>, ErrType<"CryptoError">>;
+  /** Generate UUID v8 from custom RFC 9562 fields, using random values for omitted fields. */
+  readonly uuidV8: (
+    options?: UUIDv8Options,
+  ) => Result<ReturnType<typeof UUIDv8.unsafe>, ErrType<"CryptoError">>;
   /** Generate cryptographically random bytes. */
   readonly randomBytes: (length: number) => Result<Uint8Array, ErrType<"CryptoError">>;
   /** Generate a random integer in [min, max) without modulo bias. */
@@ -207,7 +367,9 @@ export const Crypto: {
     algorithm: HashAlgorithm,
     data: string | Uint8Array,
   ) => TaskLike<string, ErrType<"CryptoError">>;
-  /** Constant-time comparison of two byte arrays to prevent timing attacks. */
+  /** Compare two byte arrays. This operation has no constant-time guarantee. */
+  readonly bytesEqual: (a: Uint8Array, b: Uint8Array) => boolean;
+  /** @deprecated This operation is not constant-time. Use `bytesEqual` for ordinary equality. */
   readonly timingSafeEqual: (a: Uint8Array, b: Uint8Array) => boolean;
 
   // ── HMAC ──
@@ -326,6 +488,14 @@ export const Crypto: {
       bits: number,
     ) => TaskLike<Uint8Array, ErrType<"CryptoError">>;
   };
+  /** Argon2 derivation through a runtime's Web Crypto implementation, when available. */
+  readonly argon2: {
+    readonly deriveBits: (
+      password: string | Uint8Array,
+      salt: Uint8Array,
+      options: Argon2Options,
+    ) => TaskLike<Uint8Array, ErrType<"CryptoError">>;
+  };
 
   // ── ECDH ──
   readonly ecdh: {
@@ -339,28 +509,43 @@ export const Crypto: {
 
   // ── Key management ──
   readonly generateKey: {
-    /** Generate an HMAC key. */
-    readonly hmac: (hash: HashAlgorithm) => TaskLike<CryptoKeyDescriptor, ErrType<"CryptoError">>;
+    /** Generate a non-extractable HMAC key unless extraction is requested. */
+    readonly hmac: (
+      hash: HashAlgorithm,
+      options?: CryptoKeyOptions,
+    ) => TaskLike<CryptoKeyDescriptor, ErrType<"CryptoError">>;
     /** Generate an AES-GCM key. */
-    readonly aesGcm: (length: AesLength) => TaskLike<CryptoKeyDescriptor, ErrType<"CryptoError">>;
+    readonly aesGcm: (
+      length: AesLength,
+      options?: CryptoKeyOptions,
+    ) => TaskLike<CryptoKeyDescriptor, ErrType<"CryptoError">>;
     /** Generate an AES-CBC key. */
-    readonly aesCbc: (length: AesLength) => TaskLike<CryptoKeyDescriptor, ErrType<"CryptoError">>;
+    readonly aesCbc: (
+      length: AesLength,
+      options?: CryptoKeyOptions,
+    ) => TaskLike<CryptoKeyDescriptor, ErrType<"CryptoError">>;
     /** Generate an ECDSA key pair. */
     readonly ecdsa: (
       curve: NamedCurve,
+      options?: CryptoKeyOptions,
     ) => TaskLike<CryptoKeyPairDescriptor, ErrType<"CryptoError">>;
     /** Generate an RSA-PSS key pair. */
     readonly rsaPss: (
       modulusLength: number,
       hash: HashAlgorithm,
+      options?: CryptoKeyOptions,
     ) => TaskLike<CryptoKeyPairDescriptor, ErrType<"CryptoError">>;
     /** Generate an RSA-OAEP key pair. */
     readonly rsaOaep: (
       modulusLength: number,
       hash: HashAlgorithm,
+      options?: CryptoKeyOptions,
     ) => TaskLike<CryptoKeyPairDescriptor, ErrType<"CryptoError">>;
     /** Generate an ECDH key pair. */
-    readonly ecdh: (curve: NamedCurve) => TaskLike<CryptoKeyPairDescriptor, ErrType<"CryptoError">>;
+    readonly ecdh: (
+      curve: NamedCurve,
+      options?: CryptoKeyOptions,
+    ) => TaskLike<CryptoKeyPairDescriptor, ErrType<"CryptoError">>;
   };
 
   readonly importKey: {
@@ -369,24 +554,28 @@ export const Crypto: {
       keyData: Uint8Array,
       algorithm: string | Record<string, unknown>,
       usages: readonly KeyUsage[],
+      options?: CryptoKeyOptions,
     ) => TaskLike<CryptoKeyDescriptor, ErrType<"CryptoError">>;
     /** Import a key from JWK format. */
     readonly jwk: (
       keyData: Record<string, unknown>,
       algorithm: string | Record<string, unknown>,
       usages: readonly KeyUsage[],
+      options?: CryptoKeyOptions,
     ) => TaskLike<CryptoKeyDescriptor, ErrType<"CryptoError">>;
     /** Import a key from PKCS8 format (private keys). */
     readonly pkcs8: (
       keyData: Uint8Array,
       algorithm: string | Record<string, unknown>,
       usages: readonly KeyUsage[],
+      options?: CryptoKeyOptions,
     ) => TaskLike<CryptoKeyDescriptor, ErrType<"CryptoError">>;
     /** Import a key from SPKI format (public keys). */
     readonly spki: (
       keyData: Uint8Array,
       algorithm: string | Record<string, unknown>,
       usages: readonly KeyUsage[],
+      options?: CryptoKeyOptions,
     ) => TaskLike<CryptoKeyDescriptor, ErrType<"CryptoError">>;
   };
 
@@ -417,7 +606,17 @@ export const Crypto: {
 } = {
   // ── Random ──────────────────────────────────────────────────────────────
 
-  uuid: (): string => getCrypto().randomUUID(),
+  uuidV4: () => cryptoResult(() => UUIDv4.unsafe(generateUUIDv4())),
+
+  uuidV1: (options?: UUIDTimeOptions) => cryptoResult(() => UUIDv1.unsafe(generateUUIDv1(options))),
+  uuidV2: (options: UUIDv2Options) => cryptoResult(() => UUIDv2.unsafe(generateUUIDv2(options))),
+  uuidV3: (namespace: string, name: string) =>
+    cryptoResult(() => UUIDv3.unsafe(generateUUIDv3(namespace, name))),
+  uuidV5: (namespace: string, name: string) =>
+    cryptoAsyncResult(async () => UUIDv5.unsafe(await generateUUIDv5(namespace, name))),
+  uuidV6: (options?: UUIDTimeOptions) => cryptoResult(() => UUIDv6.unsafe(generateUUIDv6(options))),
+  uuidV7: (timestamp?: number) => cryptoResult(() => UUIDv7.unsafe(generateUUIDv7(timestamp))),
+  uuidV8: (options?: UUIDv8Options) => cryptoResult(() => UUIDv8.unsafe(generateUUIDv8(options))),
 
   randomBytes: (length: number): Result<Uint8Array, ErrType<"CryptoError">> => {
     try {
@@ -428,23 +627,27 @@ export const Crypto: {
   },
 
   randomInt: (min: number, max: number): Result<number, ErrType<"CryptoError">> => {
+    if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max)) {
+      return Err(CryptoError("min and max must be safe integers"));
+    }
     if (min >= max) return Err(CryptoError("min must be less than max"));
     try {
-      const range = max - min;
-      // Use rejection sampling to avoid modulo bias
-      const bytesNeeded = Math.ceil(Math.log2(range) / 8) || 1;
-      const maxValid = 256 ** bytesNeeded;
-      const limit = maxValid - (maxValid % range);
+      const minValue = BigInt(min);
+      const range = BigInt(max) - minValue;
+      const bitCount = (range - 1n).toString(2).length;
+      const bytesNeeded = Math.max(1, Math.ceil(bitCount / 8));
+      const sampleSpace = 1n << BigInt(bytesNeeded * 8);
+      const limit = sampleSpace - (sampleSpace % range);
       const bytes = new Uint8Array(bytesNeeded);
-      let value: number;
+      let value: bigint;
       do {
         getCrypto().getRandomValues(bytes);
-        value = 0;
-        for (let i = 0; i < bytesNeeded; i++) {
-          value = value * 256 + (bytes[i] ?? 0);
+        value = 0n;
+        for (const byte of bytes) {
+          value = value * 256n + BigInt(byte);
         }
       } while (value >= limit);
-      return Ok(min + (value % range));
+      return Ok(Number(minValue + (value % range)));
     } catch (e) {
       return Err(wrapErr(e));
     }
@@ -464,14 +667,15 @@ export const Crypto: {
       return toHex(new Uint8Array(buffer));
     }),
 
-  timingSafeEqual: (a: Uint8Array, b: Uint8Array): boolean => {
+  bytesEqual: (a: Uint8Array, b: Uint8Array): boolean => {
     if (a.length !== b.length) return false;
-    let diff = 0;
     for (let i = 0; i < a.length; i++) {
-      diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+      if (a[i] !== b[i]) return false;
     }
-    return diff === 0;
+    return true;
   },
+
+  timingSafeEqual: (a: Uint8Array, b: Uint8Array): boolean => Crypto.bytesEqual(a, b),
 
   // ── HMAC ────────────────────────────────────────────────────────────────
 
@@ -640,6 +844,11 @@ export const Crypto: {
       }),
   },
 
+  argon2: {
+    deriveBits: (password: string | Uint8Array, salt: Uint8Array, options: Argon2Options) =>
+      cryptoTask(() => deriveArgon2Bits(password, salt, options)),
+  },
+
   // ── ECDH ────────────────────────────────────────────────────────────────
 
   ecdh: {
@@ -657,39 +866,43 @@ export const Crypto: {
   // ── Key management ──────────────────────────────────────────────────────
 
   generateKey: {
-    hmac: (hash: HashAlgorithm) =>
+    hmac: (hash: HashAlgorithm, options?: CryptoKeyOptions) =>
       cryptoTask(
         () =>
-          getCrypto().subtle.generateKey({ name: "HMAC", hash: { name: hash } }, true, [
-            "sign",
-            "verify",
-          ]) as Promise<CryptoKeyDescriptor>,
+          getCrypto().subtle.generateKey(
+            { name: "HMAC", hash: { name: hash } },
+            options?.extractable ?? false,
+            ["sign", "verify"],
+          ) as Promise<CryptoKeyDescriptor>,
       ),
-    aesGcm: (length: AesLength) =>
+    aesGcm: (length: AesLength, options?: CryptoKeyOptions) =>
       cryptoTask(
         () =>
-          getCrypto().subtle.generateKey({ name: "AES-GCM", length }, true, [
-            "encrypt",
-            "decrypt",
-          ]) as Promise<CryptoKeyDescriptor>,
+          getCrypto().subtle.generateKey(
+            { name: "AES-GCM", length },
+            options?.extractable ?? false,
+            ["encrypt", "decrypt"],
+          ) as Promise<CryptoKeyDescriptor>,
       ),
-    aesCbc: (length: AesLength) =>
+    aesCbc: (length: AesLength, options?: CryptoKeyOptions) =>
       cryptoTask(
         () =>
-          getCrypto().subtle.generateKey({ name: "AES-CBC", length }, true, [
-            "encrypt",
-            "decrypt",
-          ]) as Promise<CryptoKeyDescriptor>,
+          getCrypto().subtle.generateKey(
+            { name: "AES-CBC", length },
+            options?.extractable ?? false,
+            ["encrypt", "decrypt"],
+          ) as Promise<CryptoKeyDescriptor>,
       ),
-    ecdsa: (curve: NamedCurve) =>
+    ecdsa: (curve: NamedCurve, options?: CryptoKeyOptions) =>
       cryptoTask(
         () =>
-          getCrypto().subtle.generateKey({ name: "ECDSA", namedCurve: curve }, true, [
-            "sign",
-            "verify",
-          ]) as Promise<CryptoKeyPairDescriptor>,
+          getCrypto().subtle.generateKey(
+            { name: "ECDSA", namedCurve: curve },
+            options?.extractable ?? false,
+            ["sign", "verify"],
+          ) as Promise<CryptoKeyPairDescriptor>,
       ),
-    rsaPss: (modulusLength: number, hash: HashAlgorithm) =>
+    rsaPss: (modulusLength: number, hash: HashAlgorithm, options?: CryptoKeyOptions) =>
       cryptoTask(
         () =>
           getCrypto().subtle.generateKey(
@@ -699,11 +912,11 @@ export const Crypto: {
               publicExponent: new Uint8Array([1, 0, 1]),
               hash: { name: hash },
             },
-            true,
+            options?.extractable ?? false,
             ["sign", "verify"],
           ) as Promise<CryptoKeyPairDescriptor>,
       ),
-    rsaOaep: (modulusLength: number, hash: HashAlgorithm) =>
+    rsaOaep: (modulusLength: number, hash: HashAlgorithm, options?: CryptoKeyOptions) =>
       cryptoTask(
         () =>
           getCrypto().subtle.generateKey(
@@ -713,16 +926,18 @@ export const Crypto: {
               publicExponent: new Uint8Array([1, 0, 1]),
               hash: { name: hash },
             },
-            true,
+            options?.extractable ?? false,
             ["encrypt", "decrypt"],
           ) as Promise<CryptoKeyPairDescriptor>,
       ),
-    ecdh: (curve: NamedCurve) =>
+    ecdh: (curve: NamedCurve, options?: CryptoKeyOptions) =>
       cryptoTask(
         () =>
-          getCrypto().subtle.generateKey({ name: "ECDH", namedCurve: curve }, true, [
-            "deriveBits",
-          ]) as Promise<CryptoKeyPairDescriptor>,
+          getCrypto().subtle.generateKey(
+            { name: "ECDH", namedCurve: curve },
+            options?.extractable ?? false,
+            ["deriveBits"],
+          ) as Promise<CryptoKeyPairDescriptor>,
       ),
   },
 
@@ -731,22 +946,62 @@ export const Crypto: {
       keyData: Uint8Array,
       algorithm: string | Record<string, unknown>,
       usages: readonly KeyUsage[],
-    ) => cryptoTask(() => getCrypto().subtle.importKey("raw", keyData, algorithm, true, usages)),
+      options?: CryptoKeyOptions,
+    ) =>
+      cryptoTask(() =>
+        getCrypto().subtle.importKey(
+          "raw",
+          keyData,
+          algorithm,
+          options?.extractable ?? false,
+          usages,
+        ),
+      ),
     jwk: (
       keyData: Record<string, unknown>,
       algorithm: string | Record<string, unknown>,
       usages: readonly KeyUsage[],
-    ) => cryptoTask(() => getCrypto().subtle.importKey("jwk", keyData, algorithm, true, usages)),
+      options?: CryptoKeyOptions,
+    ) =>
+      cryptoTask(() =>
+        getCrypto().subtle.importKey(
+          "jwk",
+          keyData,
+          algorithm,
+          options?.extractable ?? false,
+          usages,
+        ),
+      ),
     pkcs8: (
       keyData: Uint8Array,
       algorithm: string | Record<string, unknown>,
       usages: readonly KeyUsage[],
-    ) => cryptoTask(() => getCrypto().subtle.importKey("pkcs8", keyData, algorithm, true, usages)),
+      options?: CryptoKeyOptions,
+    ) =>
+      cryptoTask(() =>
+        getCrypto().subtle.importKey(
+          "pkcs8",
+          keyData,
+          algorithm,
+          options?.extractable ?? false,
+          usages,
+        ),
+      ),
     spki: (
       keyData: Uint8Array,
       algorithm: string | Record<string, unknown>,
       usages: readonly KeyUsage[],
-    ) => cryptoTask(() => getCrypto().subtle.importKey("spki", keyData, algorithm, true, usages)),
+      options?: CryptoKeyOptions,
+    ) =>
+      cryptoTask(() =>
+        getCrypto().subtle.importKey(
+          "spki",
+          keyData,
+          algorithm,
+          options?.extractable ?? true,
+          usages,
+        ),
+      ),
   },
 
   exportKey: (format: KeyFormat, key: CryptoKeyDescriptor) =>

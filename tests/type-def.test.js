@@ -4,7 +4,7 @@
  *
  * Covers:
  *   - TypeDef factory: tag/schema/new/parse/validate/is/unsafe/non-instantiable
- *   - 7 scalars: Str, Num, Int, UInt, Bool, Bytes, Nil
+ *   - scalar and fixed-width numeric TypeDefs
  *   - 6 composers: Vec, Pair, Tuple, Dict, Maybe, Either
  *   - Brand survival, frozen output, composer caching, nested error paths
  *
@@ -22,6 +22,16 @@ const {
   Num,
   Int,
   UInt,
+  Int8,
+  Int16,
+  Int32,
+  Int64,
+  UInt8,
+  UInt16,
+  UInt32,
+  UInt64,
+  Float32,
+  Float64,
   Bool,
   Bytes,
   Nil,
@@ -200,9 +210,9 @@ describe("Num", () => {
     expect(Num.parse(Number.MAX_SAFE_INTEGER).isOk).toBe(true);
   });
 
-  it("accepts Infinity (only NaN is rejected)", () => {
-    expect(Num.parse(Infinity).isOk).toBe(true);
-    expect(Num.parse(-Infinity).isOk).toBe(true);
+  it("rejects Infinity to match Schema.number", () => {
+    expect(Num.parse(Infinity).isErr).toBe(true);
+    expect(Num.parse(-Infinity).isErr).toBe(true);
   });
 
   it("rejects NaN", () => {
@@ -221,7 +231,8 @@ describe("Int", () => {
     expect(Int.parse(0).isOk).toBe(true);
     expect(Int.parse(-1).isOk).toBe(true);
     expect(Int.parse(42).isOk).toBe(true);
-    expect(Int.parse(Number.MAX_SAFE_INTEGER).isOk).toBe(true);
+    expect(Int.parse(2_147_483_647).isOk).toBe(true);
+    expect(Int.parse(2_147_483_648).isErr).toBe(true);
   });
 
   it("rejects non-integers", () => {
@@ -242,6 +253,8 @@ describe("UInt", () => {
     expect(UInt.parse(0).isOk).toBe(true);
     expect(UInt.parse(1).isOk).toBe(true);
     expect(UInt.parse(42).isOk).toBe(true);
+    expect(UInt.parse(4_294_967_295).isOk).toBe(true);
+    expect(UInt.parse(4_294_967_296).isErr).toBe(true);
   });
 
   it("rejects negative integers", () => {
@@ -252,6 +265,44 @@ describe("UInt", () => {
   it("rejects non-integers", () => {
     expect(UInt.parse(1.5).isErr).toBe(true);
     expect(UInt.parse(-0.5).isErr).toBe(true);
+  });
+});
+
+describe("fixed-width numeric TypeDefs", () => {
+  it("validates signed and unsigned 8/16/32-bit boundaries", () => {
+    expect(Int8.parse(-128).isOk).toBe(true);
+    expect(Int8.parse(127).isOk).toBe(true);
+    expect(Int8.parse(128).isErr).toBe(true);
+    expect(Int16.parse(-32_768).isOk).toBe(true);
+    expect(Int16.parse(32_768).isErr).toBe(true);
+    expect(Int32.parse(-2_147_483_648).isOk).toBe(true);
+    expect(Int32.parse(2_147_483_648).isErr).toBe(true);
+    expect(UInt8.parse(255).isOk).toBe(true);
+    expect(UInt8.parse(256).isErr).toBe(true);
+    expect(UInt16.parse(65_535).isOk).toBe(true);
+    expect(UInt16.parse(65_536).isErr).toBe(true);
+    expect(UInt32.parse(4_294_967_295).isOk).toBe(true);
+    expect(UInt32.parse(4_294_967_296).isErr).toBe(true);
+  });
+
+  it("uses bigint for exact signed and unsigned 64-bit values", () => {
+    expect(Int64.parse(-(1n << 63n)).isOk).toBe(true);
+    expect(Int64.parse((1n << 63n) - 1n).isOk).toBe(true);
+    expect(Int64.parse(1n << 63n).isErr).toBe(true);
+    expect(Int64.parse(1).isErr).toBe(true);
+    expect(UInt64.parse(0n).isOk).toBe(true);
+    expect(UInt64.parse((1n << 64n) - 1n).isOk).toBe(true);
+    expect(UInt64.parse(1n << 64n).isErr).toBe(true);
+    expect(UInt64.parse(-1n).isErr).toBe(true);
+  });
+
+  it("validates finite Float32 and Float64 number ranges", () => {
+    expect(Float32.parse(1.5).isOk).toBe(true);
+    expect(Float32.parse(3.4028234663852886e38).isOk).toBe(true);
+    expect(Float32.parse(3.5e38).isErr).toBe(true);
+    expect(Float32.parse(Infinity).isErr).toBe(true);
+    expect(Float64.parse(Number.MAX_VALUE).isOk).toBe(true);
+    expect(Float64.parse(Infinity).isErr).toBe(true);
   });
 });
 

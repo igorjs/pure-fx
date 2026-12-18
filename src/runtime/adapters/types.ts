@@ -254,6 +254,8 @@ export interface ProcessInfo {
   gid?(): number | undefined;
   /** Path to the runtime executable. */
   execPath?(): string;
+  /** Check whether a file URL identifies the process entry module. */
+  isMain?(moduleUrl: string): boolean;
 }
 
 /** Network interface address info. */

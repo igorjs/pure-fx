@@ -44,6 +44,12 @@ export { Compression } from "./compression.js";
 export { CompressionError } from "./compression.js";
 /** Web standard cryptographic hashing, encryption, and random bytes namespace. */
 export { Crypto } from "./crypto.js";
+/** Argon2 parameters for runtimes that provide native Web Crypto support. */
+export type { Argon2Options } from "./crypto.js";
+/** Options for key generation and import. Keys are non-extractable by default. */
+export type { CryptoKeyOptions } from "./crypto.js";
+/** Inputs for time-based UUID generators. */
+export type { UUIDTimeOptions, UUIDv2Options, UUIDv8Options } from "./crypto.js";
 /** Error returned when a cryptographic operation fails. */
 export { CryptoError } from "./crypto.js";
 /** Cross-runtime Foreign Function Interface for native library loading. */

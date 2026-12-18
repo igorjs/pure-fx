@@ -117,7 +117,7 @@ export { Prism } from "./core/lens.js";
 /** Optic focusing on multiple targets within a data structure. */
 export { Traversal } from "./core/lens.js";
 /** Exhaustive pattern matching builder with compile-time coverage checking. */
-export { Match } from "./core/match.js";
+export { Match, P } from "./core/match.js";
 /** Typed ordering and comparison typeclass. */
 export { Ord } from "./core/ord.js";
 /** Compose functions left-to-right into a new function (point-free). */
@@ -167,6 +167,8 @@ export { Schema } from "./data/schema.js";
 export type { SchemaError } from "./data/schema.js";
 /** Interface for a composable validation schema that parses unknown into T. */
 export type { SchemaType } from "./data/schema.js";
+/** Standard Schema v1 compatibility interface for validator interoperability. */
+export type { StandardSchemaV1 } from "./data/schema.js";
 /** Dense, index-stable collection with O(1) insert, remove, and access. */
 export { StableVec } from "./data/stable-vec.js";
 /** Opaque reference to an element in a StableVec. */
@@ -254,6 +256,8 @@ export { StateMachine } from "./async/state-machine.js";
 export { Stream } from "./async/stream.js";
 /** Lazy, composable async computation that returns Result on run. */
 export { Task } from "./async/task.js";
+/** Promise-backed Result with chainable async operations. */
+export { ResultAsync, fromPromise, fromSafePromise, fromThrowable } from "./async/result-async.js";
 /** Create a TaskLike from a run function. */
 export { makeTask } from "./async/task-like.js";
 /** Shared structural interface for Task-shaped values with a `.run()` method. */
@@ -293,6 +297,12 @@ export { Compression } from "./io/compression.js";
 export { CompressionError } from "./io/compression.js";
 /** Batteries-included cryptographic operations using the Web Crypto API. */
 export { Crypto } from "./io/crypto.js";
+/** Argon2 parameters for runtimes that provide native Web Crypto support. */
+export type { Argon2Options } from "./io/crypto.js";
+/** Options for key generation and import. Keys are non-extractable by default. */
+export type { CryptoKeyOptions } from "./io/crypto.js";
+/** Inputs for time-based UUID generators. */
+export type { UUIDTimeOptions, UUIDv2Options, UUIDv8Options } from "./io/crypto.js";
 /** A CryptoKey descriptor for use with Crypto operations. */
 export type { CryptoKeyDescriptor } from "./io/crypto.js";
 /** A CryptoKey pair (publicKey + privateKey) for asymmetric operations. */
@@ -474,16 +484,37 @@ export type { TypeDefStatic } from "./types/type-def.js";
 export { Bool } from "./types/runtime/scalars.js";
 /** Branded `Uint8Array` primitive (accepts Node `Buffer`). */
 export { Bytes } from "./types/runtime/scalars.js";
-/** Branded integer `number` primitive. */
+/** Fixed-width signed integer TypeDefs; 64-bit values use `bigint`. */
+export { Int8, Int16, Int32, Int64 } from "./types/runtime/scalars.js";
+/** Alias for the branded signed 32-bit integer primitive. */
 export { Int } from "./types/runtime/scalars.js";
 /** Branded literal-`null` primitive. */
 export { Nil } from "./types/runtime/scalars.js";
-/** Branded `number` primitive (any finite/infinite non-NaN). */
+/** Branded finite `number` primitive. */
 export { Num } from "./types/runtime/scalars.js";
 /** Branded `string` primitive. */
 export { Str } from "./types/runtime/scalars.js";
-/** Branded non-negative integer primitive. */
+/** Alias for the branded unsigned 32-bit integer primitive. */
 export { UInt } from "./types/runtime/scalars.js";
+/** Fixed-width unsigned integer TypeDefs; 64-bit values use `bigint`. */
+export { UInt8, UInt16, UInt32, UInt64 } from "./types/runtime/scalars.js";
+/** Finite floating-point range TypeDefs backed by JS `number`. */
+export { Float32, Float64 } from "./types/runtime/scalars.js";
+/** Validated nominal UUID string. Generate UUID v4 values with `Crypto.uuidV4()`. */
+export { UUID } from "./types/runtime/uuid.js";
+export type { UUIDValue } from "./types/runtime/uuid.js";
+/** Version-specific UUID validators for RFC versions 1 through 8. */
+export {
+  UUIDv1,
+  UUIDv2,
+  UUIDv3,
+  UUIDv4,
+  UUIDv5,
+  UUIDv6,
+  UUIDv7,
+  UUIDv8,
+} from "./types/runtime/uuid.js";
+export type { UUIDv4Value } from "./types/runtime/uuid.js";
 
 /** String-keyed object-record composer (returns `ImmutableHashMap`). */
 export { Dict } from "./types/runtime/composers.js";

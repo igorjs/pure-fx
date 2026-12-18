@@ -52,8 +52,13 @@ try {
       process.exit(0);
     },
     Err: error => {
-      console.error(`error: ${error.message}`);
-      process.exit(USER_ERROR_EXIT_CODE);
+      if (error instanceof Error) {
+        console.error(`unexpected error: ${error.message}`);
+        process.exit(DEFECT_EXIT_CODE);
+      } else {
+        console.error(`error: ${error.message}`);
+        process.exit(USER_ERROR_EXIT_CODE);
+      }
     },
   });
 } catch (unexpected) {
