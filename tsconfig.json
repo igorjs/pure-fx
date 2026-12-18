@@ -45,7 +45,7 @@
     // runtime; tsc-alias rewrites them in the published dist so consumers
     // see plain relative paths. Bun reads tsconfig paths natively.
     //
-    // Note: modern TS (5.4+, including tsgo) treats `paths` values as
+    // Note: modern TypeScript treats `paths` values as
     // relative to this tsconfig - no baseUrl needed, and entries must start
     // with "./".
     "paths": {

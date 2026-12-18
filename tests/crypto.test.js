@@ -37,6 +37,50 @@ describe("Crypto.randomInt", () => {
     expect(Crypto.randomInt(10, 5).isErr).toBe(true);
   });
 
+  it("rejects bounds that are not safe integers", () => {
+    for (const [min, max] of [
+      [Number.NaN, 10],
+      [0, Number.POSITIVE_INFINITY],
+      [0.5, 10],
+      [0, Number.MAX_SAFE_INTEGER + 1],
+    ]) {
+      expect(Crypto.randomInt(min, max).isErr).toBe(true);
+    }
+  });
+
+  it("uses rejection sampling for an out-of-range random byte", () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+    let calls = 0;
+    const samples = [255, 9];
+    Object.defineProperty(globalThis, "crypto", {
+      configurable: true,
+      value: {
+        getRandomValues(bytes) {
+          bytes[0] = samples[calls] ?? 0;
+          calls += 1;
+          return bytes;
+        },
+      },
+    });
+
+    try {
+      const result = Crypto.randomInt(0, 10);
+      expect(result.unwrap()).toBe(9);
+      expect(calls).toBe(2);
+    } finally {
+      if (original) Object.defineProperty(globalThis, "crypto", original);
+      else Reflect.deleteProperty(globalThis, "crypto");
+    }
+  });
+
+  it("supports the full range between safe integer bounds", () => {
+    const result = Crypto.randomInt(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+    expect(result.isOk).toBe(true);
+    expect(Number.isSafeInteger(result.unwrap())).toBe(true);
+    expect(result.unwrap() >= Number.MIN_SAFE_INTEGER).toBe(true);
+    expect(result.unwrap() < Number.MAX_SAFE_INTEGER).toBe(true);
+  });
+
   it("works with range of 1", () => {
     const r = Crypto.randomInt(5, 6);
     expect(r.unwrap()).toBe(5);
@@ -256,6 +300,30 @@ describe("Crypto.pbkdf2", () => {
   });
 });
 
+describe("Crypto.argon2", () => {
+  it("matches the RFC 9106 Argon2id known-answer vector when supported", async () => {
+    const result = await Crypto.argon2
+      .deriveBits(new Uint8Array(32).fill(1), new Uint8Array(16).fill(2), {
+        memoryKiB: 32,
+        passes: 3,
+        parallelism: 4,
+        bits: 256,
+        secretValue: new Uint8Array(8).fill(3),
+        associatedData: new Uint8Array(12).fill(4),
+      })
+      .run();
+
+    if (result.isOk) {
+      expect(Array.from(result.value)).toEqual([
+        13, 100, 13, 245, 141, 120, 118, 108, 8, 192, 55, 163, 74, 139, 83, 201, 208, 30, 240, 69,
+        45, 117, 182, 94, 181, 37, 32, 233, 107, 1, 230, 89,
+      ]);
+    } else {
+      expect(result.error.message).toContain("Argon2id is not implemented for");
+    }
+  });
+});
+
 // =============================================================================
 // 10. HKDF
 // =============================================================================
@@ -297,7 +365,7 @@ describe("Crypto.ecdh", () => {
 
 describe("Crypto.exportKey / importKey", () => {
   it("export and re-import AES key as raw", async () => {
-    const key = (await Crypto.generateKey.aesGcm(256).run()).unwrap();
+    const key = (await Crypto.generateKey.aesGcm(256, { extractable: true }).run()).unwrap();
     const exported = (await Crypto.exportKey("raw", key).run()).unwrap();
     expect(exported instanceof Uint8Array).toBe(true);
     expect(exported.length).toBe(32);
@@ -316,7 +384,7 @@ describe("Crypto.exportKey / importKey", () => {
   });
 
   it("export and re-import as JWK", async () => {
-    const key = (await Crypto.generateKey.hmac("SHA-256").run()).unwrap();
+    const key = (await Crypto.generateKey.hmac("SHA-256", { extractable: true }).run()).unwrap();
     const jwk = (await Crypto.exportKey("jwk", key).run()).unwrap();
     expect(typeof jwk).toBe("object");
     expect("kty" in jwk).toBe(true);
@@ -329,6 +397,34 @@ describe("Crypto.exportKey / importKey", () => {
     const valid = (await Crypto.hmac.verify(imported, sig, "data").run()).unwrap();
     expect(valid).toBe(true);
   });
+
+  it("defaults generated private and symmetric keys to non-extractable", async () => {
+    const aesKey = (await Crypto.generateKey.aesGcm(256).run()).unwrap();
+    const pair = (await Crypto.generateKey.ecdsa("P-256").run()).unwrap();
+
+    expect(aesKey.extractable).toBe(false);
+    expect(pair.privateKey.extractable).toBe(false);
+    expect(pair.publicKey.extractable).toBe(true);
+    expect((await Crypto.exportKey("raw", aesKey).run()).isErr).toBe(true);
+  });
+
+  it("lets callers explicitly request extractable generated and imported keys", async () => {
+    const key = (await Crypto.generateKey.aesGcm(256, { extractable: true }).run()).unwrap();
+    const raw = (await Crypto.exportKey("raw", key).run()).unwrap();
+    const importedDefault = (
+      await Crypto.importKey.raw(raw, { name: "AES-GCM" }, ["encrypt", "decrypt"]).run()
+    ).unwrap();
+    const importedExtractable = (
+      await Crypto.importKey
+        .raw(raw, { name: "AES-GCM" }, ["encrypt", "decrypt"], {
+          extractable: true,
+        })
+        .run()
+    ).unwrap();
+
+    expect(importedDefault.extractable).toBe(false);
+    expect(importedExtractable.extractable).toBe(true);
+  });
 });
 
 // =============================================================================
@@ -337,7 +433,7 @@ describe("Crypto.exportKey / importKey", () => {
 
 describe("Crypto.wrapKey / unwrapKey", () => {
   it("wrap and unwrap an AES key with another AES key", async () => {
-    const dataKey = (await Crypto.generateKey.aesGcm(256).run()).unwrap();
+    const dataKey = (await Crypto.generateKey.aesGcm(256, { extractable: true }).run()).unwrap();
     // Import a key with wrapKey/unwrapKey usages
     const rawKey = Crypto.randomBytes(32).unwrap();
     const wrapKey = (

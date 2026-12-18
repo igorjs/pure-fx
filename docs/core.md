@@ -40,6 +40,8 @@ Result.partition([Ok(1), Err('a'), Ok(2)]); // { ok: [1, 2], err: ['a'] }
 
 **Methods:** `map`, `mapErr`, `flatMap`, `tap`, `tapErr`, `zip`, `ap`, `match`, `unwrap`, `unwrapOr`, `unwrapOrElse`, `unwrapErr`, `toOption`, `toJSON`, `toString`, `isOk`, `isErr`
 
+`andThen` aliases `flatMap` and accepts a distinct error type. `orElse` recovers from an error with another `Result`. `andThrough` runs a fallible check and keeps the original success value. `Result.combine` aliases `Result.collect`.
+
 **Static:** `Ok`, `Err`, `tryCatch`, `fromNullable`, `collect`, `sequence`, `traverse`, `partition`, `match`, `is`
 
 ## Option\<T\>
@@ -90,10 +92,10 @@ transform(5); // 11
 
 ## Match
 
-Exhaustive pattern matching on tagged unions.
+Exhaustive pattern matching on tagged unions, nested objects, arrays, literals, and guards.
 
 ```ts
-import { Match, Ok, Err } from '@igorjs/pure-fx'
+import { Match, P, Ok, Err } from '@igorjs/pure-fx'
 
 const result = Ok(42);
 
@@ -107,7 +109,17 @@ Match(value)
   .when(n => n > 100, () => 'big')
   .when(n => n > 0, () => 'small')
   .otherwise(() => 'zero or negative');
+
+Match({ user: { role: 'admin', active: true } })
+  .with({ user: { role: 'admin', active: P._ } }, value => value.user.active)
+  .otherwise(() => false);
 ```
+
+`P._` matches any value. `P.string`, `P.number`, `P.boolean`, `P.bigint`, `P.array`, and `P.when` add typed patterns. Object patterns match the listed properties. Array patterns match each element and require the full array length to match. `.exhaustive()` is available only after `.with()` arms cover the remaining union; `.when()` guards do not count as exhaustive coverage. Use `.otherwise()` when a fallback is intended.
+
+`Match` follows the same public rule as `ts-pattern`: an exhaustive match must cover every value the type permits. Pure FX supports nested object and tuple patterns, literals, wildcards, and type guards. It does not implement every `ts-pattern` feature.
+
+Patterns are checked in declaration order, and only the first matching handler runs. Matching an object checks property presence and reads each listed property, so getters and proxy traps can run; exceptions from them or from guards propagate to the caller.
 
 ## Eq / Ord
 

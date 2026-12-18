@@ -17,7 +17,7 @@
  */
 
 import type { Result } from "../core/result.js";
-import { Ok } from "../core/result.js";
+import { castErr, Ok } from "../core/result.js";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -45,7 +45,7 @@ export interface Env<R, T, E> {
   /** Transform the error. */
   readonly mapErr: <F>(fn: (error: E) => F) => Env<R, T, F>;
   /** Chain into a dependent computation that shares the same environment. */
-  readonly flatMap: <U>(fn: (value: T) => Env<R, U, E>) => Env<R, U, E>;
+  readonly flatMap: <U, F>(fn: (value: T) => Env<R, U, F>) => Env<R, U, E | F>;
   /** Run a side-effect on the value. */
   readonly tap: (fn: (value: T) => void) => Env<R, T, E>;
   /** Provide a subset of the environment, narrowing R. */
@@ -78,10 +78,10 @@ const createEnv = <R, T, E>(run: (env: R) => Promise<Result<T, E>>): Env<R, T, E
         } as unknown as Result<T, F>;
       }),
 
-    flatMap: <U>(fn: (value: T) => Env<R, U, E>): Env<R, U, E> =>
-      createEnv(async (env: R) => {
+    flatMap: <U, F>(fn: (value: T) => Env<R, U, F>): Env<R, U, E | F> =>
+      createEnv<R, U, E | F>(async (env: R) => {
         const r = await run(env);
-        if (r.isErr) return r as unknown as Result<U, E>;
+        if (r.isErr) return castErr(r);
         return fn(r.value).run(env);
       }),
 

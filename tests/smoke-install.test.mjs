@@ -173,14 +173,20 @@ describe("waitForVersion", () => {
 
 describe("smoke-install script", () => {
   let tmp = "";
+  let npmCache = "";
   let tarball = "";
 
   beforeAll(() => {
     tmp = mkdtempSync(join(tmpdir(), "smoke-install-test-"));
-    execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", tmp], {
-      cwd: projectRoot,
-      stdio: "ignore",
-    });
+    npmCache = mkdtempSync(join(tmpdir(), "smoke-install-npm-cache-"));
+    execFileSync(
+      "npm",
+      ["pack", "--ignore-scripts", "--cache", npmCache, "--pack-destination", tmp],
+      {
+        cwd: projectRoot,
+        stdio: "ignore",
+      },
+    );
     tarball = join(
       tmp,
       readdirSync(tmp).find(name => name.endsWith(".tgz")),
@@ -189,6 +195,7 @@ describe("smoke-install script", () => {
 
   afterAll(() => {
     rmSync(tmp, { recursive: true, force: true });
+    rmSync(npmCache, { recursive: true, force: true });
   });
 
   it("imports every public subpath from a packed tarball on Node", () => {

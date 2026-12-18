@@ -3,7 +3,7 @@
  * types.test.ts - Compile-time type safety suite.
  *
  * This file is NOT executed. It is type-checked only:
- *   tsgo --noEmit tests/types.test.ts
+ *   tsc --noEmit tests/types.test.ts
  *
  * Every @ts-expect-error must produce exactly one error.
  * If any @ts-expect-error becomes unused, the build fails - meaning
@@ -15,15 +15,20 @@ import {
   Bytes,
   Dict,
   Either,
+  Env,
+  type Env as EnvType,
   Err,
   ErrType,
   type ErrTypeConstructor,
+  Float64,
   flow,
   type ImmutableList,
   type ImmutableRecord,
   Int,
+  Int64,
   Lazy,
   List,
+  Match,
   Maybe,
   match,
   Nil,
@@ -31,12 +36,14 @@ import {
   Num,
   Ok,
   Option,
+  P,
   Pair,
   Program,
   type Program as ProgramType,
   pipe,
   Record,
   Result,
+  ResultAsync,
   Schema,
   type SchemaType,
   Some,
@@ -47,6 +54,7 @@ import {
   TypeDef,
   tryCatch,
   UInt,
+  UInt32,
   Vec,
 } from "../src/index.js";
 
@@ -277,6 +285,21 @@ const _disposable: Disposable = lazy;
 
 const task = Task<number, string>(async () => Ok(42));
 const _tm: Task<string, string> = task.map(String);
+const taskWithDistinctErrors: Task<number, "first"> = Task<number, "first">(async () => Ok(1));
+const taskChainedErrors: Task<string, "first" | "second"> = taskWithDistinctErrors.flatMap(() =>
+  Task<string, "second">(async () => Ok("done")),
+);
+
+// @ts-expect-error - the chained Task can also fail with "second"
+const _taskMissingNextError: Task<string, "first"> = taskChainedErrors;
+
+declare const envWithFirstError: EnvType<{ readonly id: string }, number, "first">;
+const envChainedErrors: EnvType<{ readonly id: string }, string, "first" | "second"> =
+  envWithFirstError.flatMap(() =>
+    Env.from<{ readonly id: string }, string, "second">(async () => Ok("done")),
+  );
+// @ts-expect-error - the chained Env can also fail with "second"
+const _envMissingNextError: EnvType<{ readonly id: string }, string, "first"> = envChainedErrors;
 
 // Task.memoize preserves types
 const _memoized: Task<number, string> = task.memoize();
@@ -377,6 +400,72 @@ const _nsTry: Result<number, string> = Result.tryCatch(() => 42, String);
 
 // Result.collect returns Result of readonly array
 const _nsCollect: Result<readonly number[], string> = Result.collect([Ok(1), Ok(2)]);
+const _resultAndThen: Result<string, string> = Ok(1).andThen(value =>
+  value > 0 ? Ok(String(value)) : Err("bad"),
+);
+const _resultCombine: Result<readonly number[], string> = Result.combine([Ok(1), Ok(2)]);
+const _asyncResult: ResultAsync<string, string> = ResultAsync.fromSafePromise(
+  Promise.resolve(1),
+).andThen(value => Ok(String(value)));
+
+type PatternInput =
+  | { readonly tag: "number"; readonly payload: { readonly value: number } }
+  | { readonly tag: "text"; readonly payload: { readonly value: string } };
+declare const _patternInput: PatternInput;
+const _patternResult: number | string = Match(_patternInput)
+  .with({ tag: "number", payload: { value: P.number } }, value => value.payload.value)
+  .with({ tag: "text", payload: { value: P.string } }, value => value.payload.value)
+  .exhaustive();
+
+type ArrayPatternInput = readonly ["ok", number] | readonly ["error", string];
+declare const _arrayPatternInput: ArrayPatternInput;
+const _arrayPatternResult: number | string = Match(_arrayPatternInput)
+  .with(["ok", P.number], value => value[1])
+  .with(["error", P.string], value => value[1])
+  .exhaustive();
+
+// @ts-expect-error - exhaustive matching requires handling every tuple variant
+Match(_arrayPatternInput)
+  .with(["ok", P.number], () => 1)
+  .exhaustive();
+
+type UnionFieldInput = { readonly kind: "x" | "y" };
+declare const _unionFieldInput: UnionFieldInput;
+const _unionFieldMatch = Match(_unionFieldInput)
+  .with({ kind: "x" }, value => value.kind)
+  .with({ kind: "y" }, value => value.kind)
+  .exhaustive();
+
+// @ts-expect-error - a partial match must leave the other field value uncovered
+Match(_unionFieldInput)
+  .with({ kind: "x" }, () => "x")
+  .exhaustive();
+
+type UnionSlotInput = readonly [number | string];
+declare const _unionSlotInput: UnionSlotInput;
+const _unionSlotMatch = Match(_unionSlotInput)
+  .with([P.number], value => value[0])
+  .with([P.string], value => value[0])
+  .exhaustive();
+
+// @ts-expect-error - a partial match must leave the other tuple value uncovered
+Match(_unionSlotInput)
+  .with([P.number], () => "number")
+  .exhaustive();
+
+type NestedUnionInput = {
+  readonly data: { readonly value: number | string };
+};
+declare const _nestedUnionInput: NestedUnionInput;
+const _nestedUnionMatch = Match(_nestedUnionInput)
+  .with({ data: { value: P.number } }, value => value.data.value)
+  .with({ data: { value: P.string } }, value => value.data.value)
+  .exhaustive();
+
+// @ts-expect-error - nested partial matches must retain unmatched values
+Match(_nestedUnionInput)
+  .with({ data: { value: P.number } }, () => "number")
+  .exhaustive();
 
 // Result.is is a type guard
 declare const _unknownVal: unknown;
@@ -476,6 +565,26 @@ type _IntVal = TypeDef.Infer<typeof Int>;
 const _str1: _StrVal = "hello" as _StrVal;
 const _int1: _IntVal = 42 as _IntVal;
 
+type _AccountId = TypeDef.Infer<typeof Int64>;
+type _Cents = TypeDef.Infer<typeof UInt32>;
+type _ExchangeRate = TypeDef.Infer<typeof Float64>;
+const _TransferSchema = Schema.object({
+  accountId: Int64.schema,
+  cents: UInt32.schema,
+  exchangeRate: Float64.schema,
+});
+function _postTransfer(transfer: {
+  readonly accountId: _AccountId;
+  readonly cents: _Cents;
+  readonly exchangeRate: _ExchangeRate;
+}): void {
+  void transfer;
+}
+const _parsedTransfer = _TransferSchema.parse({ accountId: 42n, cents: 1_250, exchangeRate: 1.5 });
+if (_parsedTransfer.isOk) _postTransfer(_parsedTransfer.value);
+// @ts-expect-error Raw numbers must pass schema validation before use.
+_postTransfer({ accountId: 42, cents: 1_250, exchangeRate: 1.5 });
+
 // Two TypeDefs over the same base type are NOT assignable
 // @ts-expect-error Int values are not assignable to UInt
 const _crossInt: TypeDef.Infer<typeof UInt> = 42 as TypeDef.Infer<typeof Int>;
@@ -498,5 +607,5 @@ const _dict = Dict(Str, Int).parse({ a: 1 });
 const _maybe = Maybe(Int).parse(null); // Result<Option<Int>, SchemaError>
 const _either = Either(Str, Int).parse({ tag: "Right", value: 1 });
 
-// Verify the unused imports survive (helps tsgo prove they exist)
+// Verify the unused imports survive (helps the compiler prove they exist)
 const _unused = [Num, UInt, Bytes, Nil];

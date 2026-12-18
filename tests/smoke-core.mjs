@@ -612,8 +612,8 @@ export async function runSmokeCore(lib) {
 
   section("Crypto");
   {
-    const uuid = Crypto.uuid();
-    assert(typeof uuid === "string" && uuid.length === 36, "Crypto.uuid");
+    const uuid = Crypto.uuidV4().unwrap();
+    assert(typeof uuid === "string" && uuid.length === 36, "Crypto.uuidV4");
 
     const bytes = Crypto.randomBytes(16);
     assert(bytes.isOk && bytes.value.length === 16, "Crypto.randomBytes");

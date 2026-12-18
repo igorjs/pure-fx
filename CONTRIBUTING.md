@@ -55,12 +55,14 @@ pnpm install
 ### Workflow
 
 ```bash
-pnpm run lint       # biome check
-pnpm run check      # type-check (tsgo)
+pnpm run lint       # Vite+ lint and type-aware checks
+pnpm run check      # TypeScript 7 type-check
 pnpm run build      # build to dist/
 pnpm test           # unit tests (pure-test)
 pnpm run test:types # type-level tests
 ```
+
+Use `pnpm exec vp run verify:all` for the full Vite+ task. It runs Vite+ and Biome checks, TypeScript 7 checks, the build, unit tests, and type tests.
 
 ### Pre-commit and Pre-push Hooks
 
@@ -74,13 +76,14 @@ The repository has git hooks that run automatically:
 - All source files must start with `// Copyright 2026 igorjs. SPDX-License-Identifier: Apache-2.0`
 - Follow existing patterns: public interfaces, private impl classes, const/type merge for namespaces
 - Use `Result` and `Option` instead of exceptions
+- Prefer Web Platform APIs when they provide the needed capability (`Request`/`Response`, Fetch, Web Crypto, streams, `AbortSignal`, and `structuredClone`). Add Node or Bun adapters only for capabilities the Web Platform does not provide, such as filesystem, process, and socket access.
 - Zero runtime dependencies. Always.
-- All new modules must work on Node and Bun. Runtime-specific code goes in adapters.
+- All new modules must work on Node and Bun. Deno is not a supported runtime. Runtime-specific code goes in adapters.
 
 ### Tests
 
 - Unit tests use `node:test` and live in `tests/`
-- Integration tests are runtime-agnostic `.mjs` files that run on Node, Bun, Workers, and Browser
+- Cross-runtime conformance and package smoke tests must pass on both Node and Bun. Workers and Browser have separate integration tests.
 - New features need both unit tests and integration test coverage
 - Run `node tests/smoke-all.mjs` and `bun tests/smoke-all.mjs` to verify cross-runtime compatibility
 

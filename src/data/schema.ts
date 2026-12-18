@@ -40,6 +40,62 @@ export interface SchemaError {
   readonly received: string;
 }
 
+/**
+ * The Standard Schema v1 protocol, copied from the specification so Pure FX
+ * can expose the contract without a runtime or type dependency.
+ */
+export interface StandardSchemaV1<Input = unknown, Output = Input> {
+  readonly "~standard": StandardSchemaV1.Props<Input, Output>;
+}
+
+export declare namespace StandardSchemaV1 {
+  export interface Props<Input = unknown, Output = Input> {
+    readonly version: 1;
+    readonly vendor: string;
+    readonly validate: (
+      value: unknown,
+      options?: Options | undefined,
+    ) => Result<Output> | Promise<Result<Output>>;
+    readonly types?: Types<Input, Output> | undefined;
+  }
+
+  export type Result<Output> = SuccessResult<Output> | FailureResult;
+
+  export interface SuccessResult<Output> {
+    readonly value: Output;
+    readonly issues?: undefined;
+  }
+
+  export interface FailureResult {
+    readonly issues: ReadonlyArray<Issue>;
+  }
+
+  export interface Issue {
+    readonly message: string;
+    readonly path?: ReadonlyArray<PropertyKey | PathSegment> | undefined;
+  }
+
+  export interface PathSegment {
+    readonly key: PropertyKey;
+  }
+
+  export interface Options {
+    readonly libraryOptions?: Record<string, unknown> | undefined;
+  }
+
+  export interface Types<Input = unknown, Output = Input> {
+    readonly input: Input;
+    readonly output: Output;
+  }
+
+  export type InferInput<Schema extends StandardSchemaV1> = NonNullable<
+    Schema["~standard"]["types"]
+  >["input"];
+  export type InferOutput<Schema extends StandardSchemaV1> = NonNullable<
+    Schema["~standard"]["types"]
+  >["output"];
+}
+
 /** Shorthand to create a typed schema error Result. */
 const schemaErr = (
   path: readonly string[],
@@ -70,6 +126,8 @@ const schemaErr = (
  * ```
  */
 export interface SchemaType<T> {
+  /** Standard Schema v1 interoperability for validators and tooling. */
+  readonly "~standard": StandardSchemaV1.Props<unknown, T>;
   /** Validate unknown input and return the parsed value on success. */
   readonly parse: (input: unknown) => Result<T, SchemaError>;
   /** Type guard: returns `true` if `input` parses successfully. */
@@ -93,6 +151,24 @@ export interface SchemaType<T> {
  * schemas immutable and composable.
  */
 const createSchema = <T>(rawParse: (input: unknown) => Result<T, SchemaError>): SchemaType<T> => ({
+  "~standard": {
+    version: 1,
+    vendor: "pure-fx",
+    types: undefined as unknown as StandardSchemaV1.Types<unknown, T>,
+    validate: input => {
+      const result = rawParse(input);
+      return result.isOk
+        ? { value: result.value }
+        : {
+            issues: [
+              {
+                message: `${result.error.expected} expected, received ${result.error.received}`,
+                path: result.error.path,
+              },
+            ],
+          };
+    },
+  },
   parse: rawParse,
   is: (input): input is T => rawParse(input).isOk,
   refine: (predicate, label) =>
@@ -119,7 +195,7 @@ const stringSchema: SchemaType<string> = createSchema<string>(i =>
   typeof i === "string" ? Ok(i) : schemaErr([], "string", i),
 );
 const numberSchema: SchemaType<number> = createSchema<number>(i =>
-  typeof i === "number" && !Number.isNaN(i) ? Ok(i) : schemaErr([], "number", i),
+  typeof i === "number" && Number.isFinite(i) ? Ok(i) : schemaErr([], "number", i),
 );
 const booleanSchema: SchemaType<boolean> = createSchema<boolean>(i =>
   typeof i === "boolean" ? Ok(i) : schemaErr([], "boolean", i),
@@ -272,7 +348,7 @@ const unionSchema = <T extends readonly SchemaType<any>[]>(
 export const Schema: {
   /** Validates that input is a string. */
   readonly string: SchemaType<string>;
-  /** Validates that input is a finite number (not NaN). */
+  /** Validates that input is a finite number (not NaN or infinite). */
   readonly number: SchemaType<number>;
   /** Validates that input is a boolean. */
   readonly boolean: SchemaType<boolean>;
@@ -320,8 +396,10 @@ export const Schema: {
   readonly email: SchemaType<string>;
   /** Validate a URL format. */
   readonly url: SchemaType<string>;
-  /** Validate a UUID v4 format. */
+  /** Validate a UUID version 1 through 8, plus the Nil and Max UUIDs. */
   readonly uuid: SchemaType<string>;
+  /** Validate a UUID v4 format. */
+  readonly uuidV4: SchemaType<string>;
   /** Validate an ISO 8601 date string. */
   readonly isoDate: SchemaType<string>;
   /** Parse a string or number into a Date object. */
@@ -465,8 +543,13 @@ export const Schema: {
   // ── Common refinements ────────────────────────────────────────────────────
 
   /** String that matches the given regex. */
-  regex: (pattern: RegExp, label?: string): SchemaType<string> =>
-    stringSchema.refine(s => pattern.test(s), label ?? `regex(${pattern.source})`),
+  regex: (pattern: RegExp, label?: string): SchemaType<string> => {
+    const matcher = new RegExp(pattern.source, pattern.flags);
+    return stringSchema.refine(s => {
+      matcher.lastIndex = 0;
+      return matcher.test(s);
+    }, label ?? `regex(${pattern.source})`);
+  },
 
   /** Non-empty string (trims first). */
   nonEmpty: stringSchema.refine(s => s.trim().length > 0, "non-empty string"),
@@ -492,10 +575,19 @@ export const Schema: {
     }
   }, "url"),
 
-  /** UUID v4 format. */
+  /** RFC UUID versions 1 through 8, plus the Nil and Max values. */
   uuid: stringSchema.refine(
+    s =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s) ||
+      s.toLowerCase() === "00000000-0000-0000-0000-000000000000" ||
+      s.toLowerCase() === "ffffffff-ffff-ffff-ffff-ffffffffffff",
+    "UUID version 1-8, Nil UUID, or Max UUID",
+  ),
+
+  /** UUID v4 format. */
+  uuidV4: stringSchema.refine(
     s => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s),
-    "uuid",
+    "uuid v4",
   ),
 
   /** ISO 8601 date string (validates via Date constructor). */

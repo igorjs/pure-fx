@@ -105,20 +105,25 @@ async function* zipIterators<T, U, E>(
 ): AsyncGenerator<Result<[T, U], E>> {
   const iterA = a[Symbol.asyncIterator]();
   const iterB = b[Symbol.asyncIterator]();
-  while (true) {
-    const [nextA, nextB] = await Promise.all([iterA.next(), iterB.next()]);
-    if (nextA.done || nextB.done) break;
-    const rA = nextA.value;
-    const rB = nextB.value;
-    if (rA.isErr) {
-      yield castErr(rA);
-      continue;
+  try {
+    while (true) {
+      const [nextA, nextB] = await Promise.all([iterA.next(), iterB.next()]);
+      if (nextA.done || nextB.done) break;
+      const rA = nextA.value;
+      const rB = nextB.value;
+      if (rA.isErr) {
+        yield castErr(rA);
+        continue;
+      }
+      if (rB.isErr) {
+        yield castErr(rB);
+        continue;
+      }
+      yield Ok([rA.value, rB.value] as [T, U]);
     }
-    if (rB.isErr) {
-      yield castErr(rB);
-      continue;
-    }
-    yield Ok([rA.value, rB.value] as [T, U]);
+  } finally {
+    closeIterator(iterA);
+    closeIterator(iterB);
   }
 }
 
@@ -674,13 +679,24 @@ export const Stream: {
       createStream(
         gen<Uint8Array, E>(async function* () {
           const reader = readable.getReader();
+          let completed = false;
           try {
             while (true) {
               const { done, value } = await reader.read();
-              if (done) break;
+              if (done) {
+                completed = true;
+                break;
+              }
               yield Ok(value);
             }
           } finally {
+            if (!completed) {
+              try {
+                await reader.cancel();
+              } catch {
+                // Cancellation is best effort when the consumer stops early.
+              }
+            }
             reader.releaseLock();
           }
         }),
