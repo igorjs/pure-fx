@@ -108,6 +108,9 @@ jobs:
       - name: Vite+ checks, TypeScript 7, build, and unit tests
         run: pnpm exec vp run verify:all
 
+      - name: Run example applications on Node, Bun, and Workers
+        run: pnpm run test:examples -- --ci
+
       - name: Check published declarations with minimum TypeScript 6.0.2
         run: pnpm dlx --package=typescript@6.0.2 tsc --ignoreConfig --noEmit --strict --target ES2022 --lib ES2022,DOM,ESNext.Disposable --module ESNext --moduleResolution bundler --skipLibCheck false tests/types-compat.test.ts
 

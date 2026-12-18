@@ -38,6 +38,13 @@ import { File, FFI } from "@igorjs/pure-fx/io";
 5. **Multi-runtime**: CI-tested on Node.js 22+, Bun, Cloudflare Workers, and Chromium.
 6. **Batteries included**: A Web Crypto facade, with host-specific IO exposed through runtime adapters and documented support limits.
 
+## Examples
+
+- [Commerce application](../examples/commerce): a runnable order service with HTTP and CLI entry points, typed validation, immutable data, and payment resilience. The same API and CLI scenarios run on Node and Bun.
+- [REST API](../examples/rest-api): a small CRUD service built with Server, Schema, Result, and Task.
+- [Workers app](../examples/workers-app): a web-standard request handler tested in Miniflare.
+- [CLI](../examples/cli): argument validation and explicit process exit codes.
+
 ## Runtime Compatibility
 
 CI-tested on 6 environments:

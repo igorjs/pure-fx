@@ -61,6 +61,7 @@ const content = await File.read("./config.json").run();
 
 ## Examples
 
+- [Commerce application](examples/commerce): orders, immutable inventory, typed validation, payment retries, and lifecycle handling on Node and Bun.
 - [REST API](examples/rest-api): Server, Schema and typed errors on Node and Bun.
 - [Workers app](examples/workers-app): a web-standard Worker, tested in Miniflare.
 - [CLI](examples/cli): Program with explicit exit codes, tested on Node and Bun.

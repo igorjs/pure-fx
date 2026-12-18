@@ -10,14 +10,39 @@
  * (RSA-OAEP), key derivation (PBKDF2, HKDF), key exchange (ECDH), key
  * management (generate, import, export, wrap, unwrap), and random generation.
  *
- * All async operations return TaskLike. All fallible sync operations return
- * Result. Uses only web standard APIs available in Node 22+ and Bun.
+ * Most async operations return TaskLike and sync fallible operations return
+ * Result. UUID v5 returns Promise<Result> because its Web Crypto digest is async.
+ * Uses web standard APIs available in Node 22+ and Bun.
  */
 
 import { makeTask, type TaskLike } from "../async/task-like.js";
 import type { Result } from "../core/result.js";
 import { Err, Ok } from "../core/result.js";
 import { ErrType, type ErrTypeConstructor } from "../types/error.js";
+import {
+  UUIDv1,
+  UUIDv2,
+  UUIDv3,
+  UUIDv4,
+  type UUIDv4Value,
+  UUIDv5,
+  UUIDv6,
+  UUIDv7,
+  UUIDv8,
+} from "../types/runtime/uuid.js";
+import {
+  generateUUIDv1,
+  generateUUIDv2,
+  generateUUIDv3,
+  generateUUIDv4,
+  generateUUIDv5,
+  generateUUIDv6,
+  generateUUIDv7,
+  generateUUIDv8,
+  type UUIDTimeOptions,
+  type UUIDv2Options,
+  type UUIDv8Options,
+} from "./uuid-generator.js";
 
 // ── Error types ─────────────────────────────────────────────────────────────
 
@@ -86,6 +111,9 @@ export interface Argon2Options {
 export interface CryptoKeyOptions {
   readonly extractable?: boolean;
 }
+
+/** UUID v1/v6 generation settings. Defaults use the current time and random node state. */
+export type { UUIDTimeOptions, UUIDv2Options, UUIDv8Options } from "./uuid-generator.js";
 
 interface SubtleCrypto {
   digest(algorithm: string, data: Uint8Array): Promise<ArrayBuffer>;
@@ -182,6 +210,24 @@ const cryptoTask = <T>(fn: () => Promise<T>): TaskLike<T, ErrType<"CryptoError">
     }
   });
 
+const cryptoResult = <T>(fn: () => T): Result<T, ErrType<"CryptoError">> => {
+  try {
+    return Ok(fn());
+  } catch (e) {
+    return Err(wrapErr(e));
+  }
+};
+
+const cryptoAsyncResult = async <T>(
+  fn: () => Promise<T>,
+): Promise<Result<T, ErrType<"CryptoError">>> => {
+  try {
+    return Ok(await fn());
+  } catch (e) {
+    return Err(wrapErr(e));
+  }
+};
+
 const getCryptoRuntimeName = (): string => {
   const runtime = globalThis as unknown as {
     Bun?: unknown;
@@ -251,7 +297,14 @@ const deriveArgon2Bits = async (
  * @example
  * ```ts
  * // Random
- * Crypto.uuid();                         // 'f47ac10b-58cc-...'
+ * Crypto.uuidV4().unwrap();
+ * Crypto.uuidV1().unwrap();
+ * Crypto.uuidV2({ localId: 42, domain: 0 }).unwrap();
+ * Crypto.uuidV3(namespace, name).unwrap();
+ * await Crypto.uuidV5(namespace, name);
+ * Crypto.uuidV6().unwrap();
+ * Crypto.uuidV7().unwrap();
+ * Crypto.uuidV8({ customA: 1n, customB: 2, customC: 3n }).unwrap();
  * Crypto.randomBytes(32);                // Ok(Uint8Array[32])
  * Crypto.randomInt(1, 100);              // Ok(42)
  *
@@ -272,8 +325,38 @@ const deriveArgon2Bits = async (
  */
 export const Crypto: {
   // ── Random ──
-  /** Generate a random UUID v4. Never fails. */
-  readonly uuid: () => string;
+  /** Generate a random UUID v4 using Web Crypto. */
+  readonly uuidV4: () => Result<UUIDv4Value, ErrType<"CryptoError">>;
+  /** Generate a UUID v1 using a timestamp, clock sequence, and random node ID. */
+  readonly uuidV1: (
+    options?: UUIDTimeOptions,
+  ) => Result<ReturnType<typeof UUIDv1.unsafe>, ErrType<"CryptoError">>;
+  /** Generate a DCE Security UUID v2 from a local identifier and domain. */
+  readonly uuidV2: (
+    options: UUIDv2Options,
+  ) => Result<ReturnType<typeof UUIDv2.unsafe>, ErrType<"CryptoError">>;
+  /** Generate a deterministic name-based UUID v3 using MD5. MD5 is not for security. */
+  readonly uuidV3: (
+    namespace: string,
+    name: string,
+  ) => Result<ReturnType<typeof UUIDv3.unsafe>, ErrType<"CryptoError">>;
+  /** Generate a deterministic name-based UUID v5 using SHA-1. SHA-1 is not for security. */
+  readonly uuidV5: (
+    namespace: string,
+    name: string,
+  ) => Promise<Result<ReturnType<typeof UUIDv5.unsafe>, ErrType<"CryptoError">>>;
+  /** Generate a UUID v6 using a reordered Gregorian timestamp. */
+  readonly uuidV6: (
+    options?: UUIDTimeOptions,
+  ) => Result<ReturnType<typeof UUIDv6.unsafe>, ErrType<"CryptoError">>;
+  /** Generate a Unix timestamp-based UUID v7. */
+  readonly uuidV7: (
+    timestamp?: number,
+  ) => Result<ReturnType<typeof UUIDv7.unsafe>, ErrType<"CryptoError">>;
+  /** Generate UUID v8 from custom RFC 9562 fields, using random values for omitted fields. */
+  readonly uuidV8: (
+    options?: UUIDv8Options,
+  ) => Result<ReturnType<typeof UUIDv8.unsafe>, ErrType<"CryptoError">>;
   /** Generate cryptographically random bytes. */
   readonly randomBytes: (length: number) => Result<Uint8Array, ErrType<"CryptoError">>;
   /** Generate a random integer in [min, max) without modulo bias. */
@@ -529,7 +612,17 @@ export const Crypto: {
 } = {
   // ── Random ──────────────────────────────────────────────────────────────
 
-  uuid: (): string => getCrypto().randomUUID(),
+  uuidV4: () => cryptoResult(() => UUIDv4.unsafe(generateUUIDv4())),
+
+  uuidV1: (options?: UUIDTimeOptions) => cryptoResult(() => UUIDv1.unsafe(generateUUIDv1(options))),
+  uuidV2: (options: UUIDv2Options) => cryptoResult(() => UUIDv2.unsafe(generateUUIDv2(options))),
+  uuidV3: (namespace: string, name: string) =>
+    cryptoResult(() => UUIDv3.unsafe(generateUUIDv3(namespace, name))),
+  uuidV5: (namespace: string, name: string) =>
+    cryptoAsyncResult(async () => UUIDv5.unsafe(await generateUUIDv5(namespace, name))),
+  uuidV6: (options?: UUIDTimeOptions) => cryptoResult(() => UUIDv6.unsafe(generateUUIDv6(options))),
+  uuidV7: (timestamp?: number) => cryptoResult(() => UUIDv7.unsafe(generateUUIDv7(timestamp))),
+  uuidV8: (options?: UUIDv8Options) => cryptoResult(() => UUIDv8.unsafe(generateUUIDv8(options))),
 
   randomBytes: (length: number): Result<Uint8Array, ErrType<"CryptoError">> => {
     try {

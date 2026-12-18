@@ -463,7 +463,7 @@ Full Web Crypto API coverage. All operations return `Result` or `Task`.
 import { Crypto } from "@igorjs/pure-fx";
 
 // Random
-Crypto.uuid(); // 'f47ac10b-...'
+Crypto.uuidV4().unwrap(); // 'f47ac10b-...'
 Crypto.randomBytes(32); // Ok(Uint8Array)
 Crypto.randomInt(1, 100); // Ok(42)
 
@@ -514,6 +514,25 @@ const imported = await Crypto.importKey.jwk(jwk, algorithm, usages, { extractabl
 const wrapped = await Crypto.wrapKey("raw", dataKey, wrapKey, { name: "AES-GCM", iv }).run();
 ```
 
+### UUID versions
+
+UUID generation runs when each helper is called. Versions 1 through 4 and 6 through 8 return `Result`; v5 returns `Promise<Result>` because SubtleCrypto hashing is asynchronous.
+
+```ts
+const uuid1 = Crypto.uuidV1().unwrap();
+const uuid2 = Crypto.uuidV2({ localId: 42, domain: 0 }).unwrap();
+const uuid3 = Crypto.uuidV3(namespace, "user@example.com").unwrap();
+const uuid4 = Crypto.uuidV4().unwrap();
+const uuid5 = await Crypto.uuidV5(namespace, "user@example.com");
+const uuid6 = Crypto.uuidV6().unwrap();
+const uuid7 = Crypto.uuidV7().unwrap();
+const uuid8 = Crypto.uuidV8({ customA: 1n, customB: 2, customC: 3n }).unwrap();
+```
+
+Versions 1 and 6 accept timestamp, node ID, and clock sequence options. Without a node ID, Pure FX uses a random node ID. Version 2 requires a DCE local identifier and domain (`0` for person, `1` for group, `2` for organization). Versions 3 and 5 take a namespace UUID and name, and return the same UUID for the same inputs. Version 8 accepts the RFC 9562 `customA` (48-bit), `customB` (12-bit), and `customC` (62-bit) fields. Omitted fields use random values.
+
+UUID v3 uses MD5 and UUID v5 uses SHA-1 for compatibility with name-based UUID formats. Neither hash is suitable for security. UUID v8 has application-defined content. DCE UUID v2 is a legacy format whose detailed algorithm sits outside RFC 9562.
+
 Argon2 is an optional runtime extension, not part of the published W3C Web Crypto Level 2 specification. `Crypto.argon2.deriveBits` uses native support when available and returns a tagged `CryptoError` that names the runtime otherwise. It never substitutes another KDF.
 
 Generated and imported secret or private keys are non-extractable by default. Pass `{ extractable: true }` only when key export is required. SPKI imports are public keys and remain extractable by default.
@@ -524,7 +543,7 @@ Generated and imported secret or private keys are non-extractable by default. Pa
 
 The Argon2 test uses the Argon2id vector from [RFC 9106, section 5.3](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3). It checks the facade's parameter mapping and derived bytes. This vector does not replace an independent cryptographic review or password-storage guidance.
 
-**Full API:** `uuid`, `randomBytes`, `randomInt`, `hash`, `hashHex`, `bytesEqual`, `timingSafeEqual` (deprecated), `hmac.sign/verify`, `aesGcm.encrypt/decrypt`, `aesCbc.encrypt/decrypt`, `ecdsa.sign/verify`, `rsaPss.sign/verify`, `rsaOaep.encrypt/decrypt`, `pbkdf2.deriveBits`, `hkdf.deriveBits`, `argon2.deriveBits`, `ecdh.deriveBits`, `generateKey.*`, `importKey.*`, `exportKey`, `wrapKey`, `unwrapKey`.
+**Full API:** `uuidV1` through `uuidV8`, `randomBytes`, `randomInt`, `hash`, `hashHex`, `bytesEqual`, `timingSafeEqual` (deprecated), `hmac.sign/verify`, `aesGcm.encrypt/decrypt`, `aesCbc.encrypt/decrypt`, `ecdsa.sign/verify`, `rsaPss.sign/verify`, `rsaOaep.encrypt/decrypt`, `pbkdf2.deriveBits`, `hkdf.deriveBits`, `argon2.deriveBits`, `ecdh.deriveBits`, `generateKey.*`, `importKey.*`, `exportKey`, `wrapKey`, `unwrapKey`.
 
 ---
 

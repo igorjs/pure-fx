@@ -20,7 +20,11 @@ const createNodeProcessInfo = (): ProcessInfo | undefined => {
     getuid?(): number;
     getgid?(): number;
     execPath?: string;
+    getBuiltinModule?(id: string): unknown;
   };
+  const urlModule = nodeProc.getBuiltinModule?.("node:url") as
+    | { pathToFileURL?: (path: string) => URL }
+    | undefined;
 
   return {
     cwd: () => proc.cwd(),
@@ -38,6 +42,19 @@ const createNodeProcessInfo = (): ProcessInfo | undefined => {
       return proc.env[key];
     }) as ProcessInfo["env"],
     exit: (code?) => proc.exit(code),
+    ...(urlModule?.pathToFileURL !== undefined
+      ? {
+          isMain: (moduleUrl: string): boolean => {
+            const entryPath = proc.argv[1];
+            if (entryPath === undefined) return false;
+            try {
+              return moduleUrl === urlModule.pathToFileURL!(entryPath).href;
+            } catch {
+              return false;
+            }
+          },
+        }
+      : {}),
     uptime: () => proc.uptime(),
     memoryUsage: (): ProcessMemory => {
       const mem = proc.memoryUsage();

@@ -80,6 +80,12 @@ export { UInt } from "./runtime/scalars.js";
 export { UInt8, UInt16, UInt32, UInt64 } from "./runtime/scalars.js";
 /** Finite floating-point range TypeDefs backed by JS `number`. */
 export { Float32, Float64 } from "./runtime/scalars.js";
+/** Validated nominal UUID string. Generate UUID v4 values with `Crypto.uuidV4()`. */
+export { UUID } from "./runtime/uuid.js";
+export type { UUIDValue } from "./runtime/uuid.js";
+/** Version-specific UUID validators for RFC versions 1 through 8. */
+export { UUIDv1, UUIDv2, UUIDv3, UUIDv4, UUIDv5, UUIDv6, UUIDv7, UUIDv8 } from "./runtime/uuid.js";
+export type { UUIDv4Value } from "./runtime/uuid.js";
 
 /** String-keyed object-record composer (returns `ImmutableHashMap`). */
 export { Dict } from "./runtime/composers.js";

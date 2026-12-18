@@ -574,14 +574,19 @@ describe("Schema refinements", () => {
   });
 
   describe("uuid", () => {
-    it("valid v4 UUIDs pass", () => {
+    it("accepts supported UUID versions and special values", () => {
       expect(Schema.uuid.parse("550e8400-e29b-41d4-a716-446655440000").isOk).toBe(true);
       expect(Schema.uuid.parse("f47ac10b-58cc-4372-a567-0e02b2c3d479").isOk).toBe(true);
+      expect(Schema.uuid.parse("f47ac10b-58cc-1372-a567-0e02b2c3d479").isOk).toBe(true);
+      expect(Schema.uuid.parse("f47ac10b-58cc-8372-a567-0e02b2c3d479").isOk).toBe(true);
+      expect(Schema.uuid.parse("00000000-0000-0000-0000-000000000000").isOk).toBe(true);
+      expect(Schema.uuid.parse("ffffffff-ffff-ffff-ffff-ffffffffffff").isOk).toBe(true);
     });
 
-    it("invalid UUIDs fail", () => {
+    it("rejects malformed UUIDs and keeps the v4 schema specific", () => {
       expect(Schema.uuid.parse("not-a-uuid").isErr).toBe(true);
-      expect(Schema.uuid.parse("550e8400-e29b-31d4-a716-446655440000").isErr).toBe(true);
+      expect(Schema.uuid.parse("550e8400-e29b-91d4-a716-446655440000").isErr).toBe(true);
+      expect(Schema.uuidV4.parse("550e8400-e29b-31d4-a716-446655440000").isErr).toBe(true);
       expect(Schema.uuid.parse(42).isErr).toBe(true);
     });
   });

@@ -40,21 +40,21 @@ const {
 // =============================================================================
 
 describe("Crypto", () => {
-  describe("Crypto.uuid()", () => {
+  describe("Crypto.uuidV4()", () => {
     it("returns a string", () => {
-      const id = Crypto.uuid();
+      const id = Crypto.uuidV4().unwrap();
       expect(typeof id).toBe("string");
     });
 
     it("matches UUID v4 format", () => {
-      const id = Crypto.uuid();
+      const id = Crypto.uuidV4().unwrap();
       const uuidV4Regex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
       expect(id).toMatch(uuidV4Regex);
     });
 
     it("two calls produce different values", () => {
-      const a = Crypto.uuid();
-      const b = Crypto.uuid();
+      const a = Crypto.uuidV4().unwrap();
+      const b = Crypto.uuidV4().unwrap();
       expect(a).not.toBe(b);
     });
   });

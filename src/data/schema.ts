@@ -396,8 +396,10 @@ export const Schema: {
   readonly email: SchemaType<string>;
   /** Validate a URL format. */
   readonly url: SchemaType<string>;
-  /** Validate a UUID v4 format. */
+  /** Validate a UUID version 1 through 8, plus the Nil and Max UUIDs. */
   readonly uuid: SchemaType<string>;
+  /** Validate a UUID v4 format. */
+  readonly uuidV4: SchemaType<string>;
   /** Validate an ISO 8601 date string. */
   readonly isoDate: SchemaType<string>;
   /** Parse a string or number into a Date object. */
@@ -573,10 +575,19 @@ export const Schema: {
     }
   }, "url"),
 
-  /** UUID v4 format. */
+  /** RFC UUID versions 1 through 8, plus the Nil and Max values. */
   uuid: stringSchema.refine(
+    s =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s) ||
+      s.toLowerCase() === "00000000-0000-0000-0000-000000000000" ||
+      s.toLowerCase() === "ffffffff-ffff-ffff-ffff-ffffffffffff",
+    "UUID version 1-8, Nil UUID, or Max UUID",
+  ),
+
+  /** UUID v4 format. */
+  uuidV4: stringSchema.refine(
     s => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s),
-    "uuid",
+    "uuid v4",
   ),
 
   /** ISO 8601 date string (validates via Date constructor). */

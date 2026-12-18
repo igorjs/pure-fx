@@ -301,6 +301,8 @@ export { Crypto } from "./io/crypto.js";
 export type { Argon2Options } from "./io/crypto.js";
 /** Options for key generation and import. Keys are non-extractable by default. */
 export type { CryptoKeyOptions } from "./io/crypto.js";
+/** Inputs for time-based UUID generators. */
+export type { UUIDTimeOptions, UUIDv2Options, UUIDv8Options } from "./io/crypto.js";
 /** A CryptoKey descriptor for use with Crypto operations. */
 export type { CryptoKeyDescriptor } from "./io/crypto.js";
 /** A CryptoKey pair (publicKey + privateKey) for asymmetric operations. */
@@ -498,6 +500,21 @@ export { UInt } from "./types/runtime/scalars.js";
 export { UInt8, UInt16, UInt32, UInt64 } from "./types/runtime/scalars.js";
 /** Finite floating-point range TypeDefs backed by JS `number`. */
 export { Float32, Float64 } from "./types/runtime/scalars.js";
+/** Validated nominal UUID string. Generate UUID v4 values with `Crypto.uuidV4()`. */
+export { UUID } from "./types/runtime/uuid.js";
+export type { UUIDValue } from "./types/runtime/uuid.js";
+/** Version-specific UUID validators for RFC versions 1 through 8. */
+export {
+  UUIDv1,
+  UUIDv2,
+  UUIDv3,
+  UUIDv4,
+  UUIDv5,
+  UUIDv6,
+  UUIDv7,
+  UUIDv8,
+} from "./types/runtime/uuid.js";
+export type { UUIDv4Value } from "./types/runtime/uuid.js";
 
 /** String-keyed object-record composer (returns `ImmutableHashMap`). */
 export { Dict } from "./types/runtime/composers.js";
