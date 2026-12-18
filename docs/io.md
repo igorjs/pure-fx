@@ -524,6 +524,7 @@ const uuid2 = Crypto.uuidV2({ localId: 42, domain: 0 }).unwrap();
 const uuid3 = Crypto.uuidV3(namespace, "user@example.com").unwrap();
 const uuid4 = Crypto.uuidV4().unwrap();
 const uuid5 = await Crypto.uuidV5(namespace, "user@example.com");
+// UUID v5 returns ResultAsync, so it can also be converted with .toPromise() or .toTask().
 const uuid6 = Crypto.uuidV6().unwrap();
 const uuid7 = Crypto.uuidV7().unwrap();
 const uuid8 = Crypto.uuidV8({ customA: 1n, customB: 2, customC: 3n }).unwrap();

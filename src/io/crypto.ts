@@ -11,10 +11,11 @@
  * management (generate, import, export, wrap, unwrap), and random generation.
  *
  * Most async operations return TaskLike and sync fallible operations return
- * Result. UUID v5 returns Promise<Result> because its Web Crypto digest is async.
+ * Result. UUID v5 returns ResultAsync because its Web Crypto digest is async.
  * Uses web standard APIs available in Node 22+ and Bun.
  */
 
+import { ResultAsync } from "../async/result-async.js";
 import { makeTask, type TaskLike } from "../async/task-like.js";
 import type { Result } from "../core/result.js";
 import { Err, Ok } from "../core/result.js";
@@ -218,15 +219,8 @@ const cryptoResult = <T>(fn: () => T): Result<T, ErrType<"CryptoError">> => {
   }
 };
 
-const cryptoAsyncResult = async <T>(
-  fn: () => Promise<T>,
-): Promise<Result<T, ErrType<"CryptoError">>> => {
-  try {
-    return Ok(await fn());
-  } catch (e) {
-    return Err(wrapErr(e));
-  }
-};
+const cryptoAsyncResult = <T>(fn: () => Promise<T>): ResultAsync<T, ErrType<"CryptoError">> =>
+  ResultAsync.fromPromise(Promise.resolve().then(fn), wrapErr);
 
 const getCryptoRuntimeName = (): string => {
   const runtime = globalThis as unknown as {
@@ -344,7 +338,7 @@ export const Crypto: {
   readonly uuidV5: (
     namespace: string,
     name: string,
-  ) => Promise<Result<ReturnType<typeof UUIDv5.unsafe>, ErrType<"CryptoError">>>;
+  ) => ResultAsync<ReturnType<typeof UUIDv5.unsafe>, ErrType<"CryptoError">>;
   /** Generate a UUID v6 using a reordered Gregorian timestamp. */
   readonly uuidV6: (
     options?: UUIDTimeOptions,
