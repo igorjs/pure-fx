@@ -679,15 +679,17 @@ describe("workflow syntax", () => {
     expect(tag).toBe(pkg.devDependencies.playwright);
   });
 
-  it("the browser job installs pinned pnpm without relying on Corepack", () => {
+  it("the browser job sets up pinned pnpm without relying on Corepack", () => {
     // Arrange
     const job = jobBlock(readWorkflow("ci.yml"), "integration-browser");
 
     // Act
-    const setup = stepContaining(job, "npm install --global pnpm@11.0.9");
+    const setup = stepContaining(job, "pnpm/action-setup@");
 
     // Assert
     expect(setup).not.toBe("");
+    expect(setup).toContain("version: 11.0.9");
+    expect(setup).toContain("run_install: false");
     expect(job).not.toContain("corepack enable");
   });
 
