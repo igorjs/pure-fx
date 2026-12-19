@@ -271,8 +271,8 @@ const deriveArgon2Bits = async (
       error instanceof Error &&
       (error.name === "NotSupportedError" ||
         (error.name === "TypeError" &&
-          error.message.includes("format") &&
-          error.message.includes("SubtleCrypto.importKey")))
+          ((error.message.includes("format") && error.message.includes("SubtleCrypto.importKey")) ||
+            (error.message.includes("raw-secret") && error.message.includes("KeyFormat")))))
     ) {
       throw unsupported();
     }

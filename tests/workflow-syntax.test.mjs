@@ -679,6 +679,18 @@ describe("workflow syntax", () => {
     expect(tag).toBe(pkg.devDependencies.playwright);
   });
 
+  it("the browser job installs pinned pnpm without relying on Corepack", () => {
+    // Arrange
+    const job = jobBlock(readWorkflow("ci.yml"), "integration-browser");
+
+    // Act
+    const setup = stepContaining(job, "npm install --global pnpm@11.0.9");
+
+    // Assert
+    expect(setup).not.toBe("");
+    expect(job).not.toContain("corepack enable");
+  });
+
   it("the CI Playwright image is pinned by digest", () => {
     // Arrange
     const ci = readWorkflow("ci.yml");
