@@ -14,6 +14,7 @@ const {
   Eq,
   Ord,
   Match,
+  P,
   State,
   Lens,
   LensOptional,
@@ -388,6 +389,68 @@ describe("Ord", () => {
 // =============================================================================
 
 describe("Match", () => {
+  describe("union-valued fields", () => {
+    it("matches each value in an object field", () => {
+      const matchKind = value =>
+        Match(value)
+          .with({ kind: "x" }, () => "x")
+          .with({ kind: "y" }, () => "y")
+          .exhaustive();
+
+      expect(matchKind({ kind: "x" })).toBe("x");
+      expect(matchKind({ kind: "y" })).toBe("y");
+    });
+
+    it("matches each value in a tuple slot", () => {
+      const matchSlot = value =>
+        Match(value)
+          .with([P.number], () => "number")
+          .with([P.string], () => "string")
+          .exhaustive();
+
+      expect(matchSlot([42])).toBe("number");
+      expect(matchSlot(["text"])).toBe("string");
+    });
+  });
+
+  describe("nested patterns", () => {
+    it("matches nested objects and arrays with wildcards", () => {
+      const result = Match({ kind: "user", user: { name: "Ada", roles: ["admin", "writer"] } })
+        .with(
+          { kind: "user", user: { name: "Ada", roles: ["admin", P._] } },
+          value => value.user.name,
+        )
+        .otherwise(() => "no match");
+
+      expect(result).toBe("Ada");
+    });
+
+    it("supports typed predicate patterns", () => {
+      const result = Match({ value: 42 })
+        .with({ value: P.number }, item => item.value + 1)
+        .otherwise(() => 0);
+
+      expect(result).toBe(43);
+    });
+
+    it("supports array patterns", () => {
+      const result = Match(["ok", 12])
+        .with(["ok", P.number], value => value[1])
+        .otherwise(() => 0);
+
+      expect(result).toBe(12);
+    });
+
+    it("continues to later array patterns when an element does not match", () => {
+      const result = Match(["ok", "not a number"])
+        .with(["ok", P.number], () => "number payload")
+        .with(["ok", P.string], () => "string payload")
+        .otherwise(() => "no match");
+
+      expect(result).toBe("string payload");
+    });
+  });
+
   describe("tag-based matching with .with()", () => {
     it("matches Ok tag", () => {
       const result = Match(Ok(42))
@@ -556,6 +619,27 @@ describe("Match", () => {
 
       expect(result).toBe("medium");
     });
+  });
+});
+
+describe("Result chaining additions", () => {
+  it("chains Results with a new error type", () => {
+    const result = Ok(2).andThen(value => (value > 0 ? Ok(String(value)) : Err("invalid")));
+    expect(result.unwrap()).toBe("2");
+  });
+
+  it("recovers from an error", () => {
+    const result = Err("missing").orElse(error => Ok(error.length));
+    expect(result.unwrap()).toBe(7);
+  });
+
+  it("runs a fallible check and keeps the original value", () => {
+    const result = Ok(4).andThrough(value => (value > 0 ? Ok(undefined) : Err("invalid")));
+    expect(result.unwrap()).toBe(4);
+  });
+
+  it("combines Results with the static alias", () => {
+    expect(Result.combine([Ok(1), Ok(2)]).unwrap()).toEqual([1, 2]);
   });
 });
 

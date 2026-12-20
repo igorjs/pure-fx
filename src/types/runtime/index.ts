@@ -5,9 +5,8 @@
  *
  * Barrel for the TypeDef catalogue.
  *
- * Re-exports the seven JS-native primitives (`Str`, `Num`, `Int`, `UInt`,
- * `Bool`, `Bytes`, `Nil`), the `DateTime` instant primitive, and the generic
- * composers (`Vec`, `Pair`, `Tuple`, `Dict`, `Maybe`, `Either`, `Struct`).
+ * Re-exports primitive validators, the `DateTime` instant primitive, and
+ * generic composers (`Vec`, `Pair`, `Tuple`, `Dict`, `Maybe`, `Either`, `Struct`).
  */
 
 export {
@@ -23,4 +22,22 @@ export {
   Vec,
 } from "./composers.js";
 export { DateTime, DateTimeValue, type TemporalInstant } from "./date-time.js";
-export { Bool, Bytes, Int, Nil, Num, Str, UInt } from "./scalars.js";
+export {
+  Bool,
+  Bytes,
+  Float32,
+  Float64,
+  Int,
+  Int8,
+  Int16,
+  Int32,
+  Int64,
+  Nil,
+  Num,
+  Str,
+  UInt,
+  UInt8,
+  UInt16,
+  UInt32,
+  UInt64,
+} from "./scalars.js";

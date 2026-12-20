@@ -5,6 +5,7 @@ Lazy async computation, sequences, resilience, and concurrency control.
 ## Task\<T, E\>
 
 Lazy async computation that returns `Result<T, E>`. Nothing runs until `.run()`.
+Synchronous throws and rejected task promises become `Err` values. Rejections use the task's declared `E` type as a cast. Use `Task.fromPromise` with an error mapper when a typed error is required.
 
 ```ts
 import { Task, Ok, Err } from '@igorjs/pure-fx'
@@ -36,6 +37,25 @@ const resilient = task.retry({ maxAttempts: 3, delay: 1000 });
 // Memoize
 const cached = task.memoize(); // subsequent .run() returns cached result
 ```
+
+## ResultAsync\<T, E\>
+
+`ResultAsync` wraps a `PromiseLike<Result<T, E>>` and supports `map`, `mapErr`, `andThen`, `orElse`, and `match`. Awaiting it returns the underlying `Result`. Promise rejections become `Err` values when you create it with `fromPromise` or `ResultAsync.fromPromise` and an error mapper. `fromSafePromise` accepts a promise the caller guarantees will not reject.
+
+```ts
+import { Err, ResultAsync } from '@igorjs/pure-fx'
+
+const user = ResultAsync.fromPromise(fetch('/api/user'), error => String(error))
+  .andThen(response => response.ok ? ResultAsync.fromSafePromise(response.json()) : ResultAsync.fromResult(Err('request failed')));
+
+const result = await user;
+```
+
+`Task` remains the lazy abstraction. `ResultAsync.fromTask(task)` starts the task and wraps its result. `resultAsync.toTask()` provides a `Task` adapter. A `ResultAsync` starts when it is created, because it wraps an existing promise.
+
+### Choosing between `Task` and `ResultAsync`
+
+Existing `Task` code does not need to migrate. Keep `Task` when work should remain lazy and start only when `.run()` is called. Use `ResultAsync` when integrating an existing promise-based API and you want to compose its success and error values. `fromPromise` requires an error mapper; `fromSafePromise` is for promises guaranteed not to reject. `fromTask` runs the task immediately to create the promise-backed result, while `toTask` adapts that already-started result to the `Task` interface.
 
 ## Stream\<T, E\>
 

@@ -112,6 +112,8 @@ export const Process: {
   };
   /** Get command-line arguments (excluding runtime and script path). */
   readonly argv: () => readonly string[];
+  /** Check whether a file URL identifies the current process entry module. */
+  readonly isMain: (moduleUrl: string) => boolean;
   /** Parse command-line arguments against a schema shape. */
   readonly parseArgs: <T extends Record<string, SchemaType<unknown>>>(
     schema: T,
@@ -174,6 +176,8 @@ export const Process: {
   },
 
   argv: (): readonly string[] => adapter?.argv ?? [],
+
+  isMain: (moduleUrl: string): boolean => adapter?.isMain?.(moduleUrl) ?? false,
 
   parseArgs: <T extends Record<string, SchemaType<unknown>>>(
     schema: T,

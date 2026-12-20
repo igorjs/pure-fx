@@ -2,7 +2,7 @@
 #
 # Validates that the PR title follows Conventional Commits format.
 # This matters because squash-merge uses the PR title as the commit
-# message on main, which feeds the changelog generation in release.yml.
+# message on main, which feeds the changelog generation in the release script.
 #
 # Accepted types: feat | fix | docs | style | refactor | perf | test |
 #                 chore | ci | build | revert

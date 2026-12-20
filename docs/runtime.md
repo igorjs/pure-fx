@@ -6,6 +6,8 @@ HTTP server, program lifecycle, logging, configuration, and cross-runtime utilit
 
 Production-grade HTTP server with typed routing, middleware, and runtime adapters.
 
+Server handlers use the Web Platform `Request` and `Response` types. Runtime adapters provide only the host-specific server lifecycle and socket binding; use `workersAdapter`, `nodeAdapter`, or `bunAdapter` as appropriate.
+
 ```ts
 import { Server, json, text, html } from '@igorjs/pure-fx'
 import { nodeAdapter } from '@igorjs/pure-fx/runtime/adapter/node'

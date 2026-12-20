@@ -1,83 +1,153 @@
 // Copyright 2026 igorjs. SPDX-License-Identifier: Apache-2.0
 
-/**
- * @module match
- *
- * Exhaustive pattern matching with a builder API.
- *
- * **Why Match in addition to Result.match / Option.match?**
- * The existing `.match()` on Result and Option handles two-arm patterns.
- * `Match` handles arbitrary values with multiple patterns, predicate guards,
- * literal equality, and tag-based discrimination. It enforces exhaustiveness
- * at the type level: calling `.exhaustive()` is a compile error if any
- * variant is unhandled.
- *
- * **How exhaustiveness works:**
- * Each `.with()` call narrows the remaining type by excluding the matched
- * pattern. When all variants are covered, the remaining type is `never`,
- * and `.exhaustive()` can safely return. If variants remain, TypeScript
- * reports a type error on the `.exhaustive()` call.
- */
+const wildcard = Symbol("pattern wildcard");
+const patternGuard = Symbol("pattern guard");
 
-// ── Pattern types ───────────────────────────────────────────────────────────
-
-/**
- * A tagged object pattern that matches values with a `tag` discriminant.
- * Works with Result (tag: "Ok" | "Err"), Option (tag: "Some" | "None"),
- * and ErrType (tag: string).
- */
-interface TagPattern {
-  readonly tag: string;
+interface GuardPattern<T> {
+  readonly [patternGuard]: (value: unknown) => value is T;
 }
 
-// ── Builder ─────────────────────────────────────────────────────────────────
+type AnyPattern =
+  | typeof wildcard
+  | GuardPattern<unknown>
+  | string
+  | number
+  | boolean
+  | bigint
+  | symbol
+  | null
+  | undefined
+  | object;
 
-/**
- * Builder for composing pattern match arms.
- *
- * Each `.with()` or `.when()` adds an arm. Terminate with `.exhaustive()`
- * (compile-time check) or `.otherwise()` (catch-all fallback).
- *
- * @example
- * ```ts
- * const result = Match(value)
- *   .with({ tag: "Ok" }, v => v.value)
- *   .with({ tag: "Err" }, e => e.error)
- *   .exhaustive();
- * ```
- */
-interface MatchBuilder<T, R> {
-  /**
-   * Match values with a specific `tag` discriminant.
-   * Narrows the matched value to the variant with that tag.
-   */
-  with<Tag extends string, U>(
-    pattern: { readonly tag: Tag },
-    handler: (value: Extract<T, { readonly tag: Tag }>) => U,
-  ): MatchBuilder<Exclude<T, { readonly tag: Tag }>, R | U>;
+type Pattern<T> = T extends readonly (infer U)[]
+  ? typeof wildcard | GuardPattern<unknown> | readonly Pattern<U>[] | T
+  : T extends object
+    ? typeof wildcard | GuardPattern<unknown> | T | { readonly [K in keyof T]?: Pattern<T[K]> }
+    : T | typeof wildcard | GuardPattern<unknown>;
 
-  /**
-   * Match values satisfying a predicate guard.
-   */
-  when<U>(predicate: (value: T) => boolean, handler: (value: T) => U): MatchBuilder<T, R | U>;
+type Matches<T, P> = T extends unknown
+  ? P extends typeof wildcard
+    ? T
+    : P extends GuardPattern<infer U>
+      ? Extract<T, U>
+      : P extends readonly unknown[]
+        ? T extends readonly unknown[]
+          ? P extends readonly unknown[]
+            ? false extends {
+                [K in keyof P]-?: K extends keyof T
+                  ? [Matches<T[K], P[K]>] extends [never]
+                    ? false
+                    : true
+                  : false;
+              }[keyof P]
+              ? never
+              : P["length"] extends T["length"]
+                ? Narrow<T, P>
+                : never
+            : never
+          : never
+        : P extends object
+          ? T extends object
+            ? false extends {
+                [K in keyof P]-?: K extends keyof T
+                  ? [Matches<T[K], P[K]>] extends [never]
+                    ? false
+                    : true
+                  : false;
+              }[keyof P]
+              ? never
+              : Narrow<T, P>
+            : never
+          : T extends P
+            ? T
+            : never
+  : never;
 
-  /**
-   * Catch-all fallback. Always terminates the match.
-   */
-  otherwise<U>(handler: (value: T) => U): R | U;
+type Narrow<T, P> = T extends unknown
+  ? P extends typeof wildcard
+    ? T
+    : P extends GuardPattern<infer U>
+      ? Extract<T, U>
+      : P extends readonly unknown[]
+        ? T extends readonly unknown[]
+          ? P extends readonly unknown[]
+            ? { readonly [K in keyof P]: K extends keyof T ? Narrow<T[K], P[K]> : never }
+            : never
+          : never
+        : P extends object
+          ? T extends object
+            ? { [K in keyof T]: K extends keyof P ? Narrow<T[K], P[K]> : T[K] }
+            : never
+          : T extends P
+            ? T
+            : never
+  : never;
 
-  /**
-   * Assert all variants are handled. Compile error if not exhaustive.
-   * At runtime, throws if an unmatched value reaches this point.
-   */
-  exhaustive(): R;
-}
+type Remaining<T, P> = T extends unknown
+  ? Matches<T, P> extends never
+    ? T
+    : P extends typeof wildcard
+      ? never
+      : P extends GuardPattern<infer U>
+        ? Exclude<T, U>
+        : P extends readonly unknown[]
+          ? T extends readonly unknown[]
+            ? P extends readonly unknown[]
+              ? P["length"] extends T["length"]
+                ? {
+                    [K in Extract<keyof P, `${number}`>]: K extends keyof T
+                      ? Remaining<T[K], P[K]> extends infer R
+                        ? [R] extends [never]
+                          ? never
+                          : { [I in keyof T]: I extends K ? R : T[I] }
+                        : never
+                      : never;
+                  }[Extract<keyof P, `${number}`>]
+                : T
+              : T
+            : T
+          : P extends object
+            ? T extends object
+              ? {
+                  [K in keyof P]: K extends keyof T
+                    ? Remaining<T[K], P[K]> extends infer R
+                      ? [R] extends [never]
+                        ? never
+                        : { [I in keyof T]: I extends K ? R : T[I] }
+                      : never
+                    : T;
+                }[keyof P]
+              : T
+            : Exclude<T, P>
+  : never;
 
-// ── Arm types ───────────────────────────────────────────────────────────────
+/** Pattern helpers for nested object and array matching. */
+export const P = {
+  _: wildcard,
+  when: <T>(predicate: (value: unknown) => value is T): GuardPattern<T> =>
+    Object.freeze({ [patternGuard]: predicate }),
+  string: Object.freeze({
+    [patternGuard]: (value: unknown): value is string => typeof value === "string",
+  }),
+  number: Object.freeze({
+    [patternGuard]: (value: unknown): value is number => typeof value === "number",
+  }),
+  boolean: Object.freeze({
+    [patternGuard]: (value: unknown): value is boolean => typeof value === "boolean",
+  }),
+  bigint: Object.freeze({
+    [patternGuard]: (value: unknown): value is bigint => typeof value === "bigint",
+  }),
+  array: <T>(pattern: Pattern<T>): GuardPattern<readonly T[]> =>
+    Object.freeze({
+      [patternGuard]: (value: unknown): value is readonly T[] =>
+        Array.isArray(value) && value.every(item => matchesPattern(item, pattern)),
+    }),
+};
 
-interface TagArm {
-  readonly kind: "tag";
-  readonly tag: string;
+interface PatternArm {
+  readonly kind: "pattern";
+  readonly pattern: AnyPattern;
   readonly handler: (value: unknown) => unknown;
 }
 
@@ -87,23 +157,51 @@ interface WhenArm {
   readonly handler: (value: unknown) => unknown;
 }
 
-type Arm = TagArm | WhenArm;
+type Arm = PatternArm | WhenArm;
 
-// ── Implementation ──────────────────────────────────────────────────────────
+interface MatchBuilder<T, R> {
+  with<P extends Pattern<T>, U>(
+    pattern: P,
+    handler: (value: Narrow<T, P>) => U,
+  ): MatchBuilder<Remaining<T, P>, R | U>;
+  when<U>(predicate: (value: T) => boolean, handler: (value: T) => U): MatchBuilder<T, R | U>;
+  otherwise<U>(handler: (value: T) => U): R | U;
+  exhaustive(...args: [T] extends [never] ? [] : [unhandled: never]): R;
+}
 
-const isTagged = (value: unknown): value is TagPattern =>
-  value !== null && typeof value === "object" && "tag" in value;
+const matchesPattern = (value: unknown, pattern: unknown): boolean => {
+  if (pattern === wildcard) return true;
+  if (pattern !== null && typeof pattern === "object" && patternGuard in pattern) {
+    return (pattern as GuardPattern<unknown>)[patternGuard](value);
+  }
+  if (Object.is(value, pattern)) return true;
+  if (Array.isArray(pattern)) {
+    return (
+      Array.isArray(value) &&
+      value.length === pattern.length &&
+      pattern.every((item, index) => matchesPattern(value[index], item))
+    );
+  }
+  if (pattern !== null && typeof pattern === "object") {
+    if (value === null || typeof value !== "object") return false;
+    return Object.keys(pattern).every(
+      key =>
+        key in value &&
+        matchesPattern(
+          (value as Record<string, unknown>)[key],
+          (pattern as Record<string, unknown>)[key],
+        ),
+    );
+  }
+  return false;
+};
 
 const tryMatch = (
   value: unknown,
   arms: readonly Arm[],
-): { matched: true; result: unknown } | null => {
+): { readonly matched: true; readonly result: unknown } | null => {
   for (const arm of arms) {
-    if (arm.kind === "tag") {
-      if (isTagged(value) && value.tag === arm.tag) {
-        return { matched: true, result: arm.handler(value) };
-      }
-    } else if (arm.predicate(value)) {
+    if (arm.kind === "pattern" ? matchesPattern(value, arm.pattern) : arm.predicate(value)) {
       return { matched: true, result: arm.handler(value) };
     }
   }
@@ -111,62 +209,35 @@ const tryMatch = (
 };
 
 const createBuilder = <T, R>(value: unknown, arms: readonly Arm[]): MatchBuilder<T, R> => ({
-  with<Tag extends string, U>(
-    pattern: { readonly tag: Tag },
-    handler: (value: Extract<T, { readonly tag: Tag }>) => U,
-  ): MatchBuilder<Exclude<T, { readonly tag: Tag }>, R | U> {
-    const arm: TagArm = {
-      kind: "tag",
-      tag: pattern.tag,
+  with<P extends Pattern<T>, U>(pattern: P, handler: (value: Narrow<T, P>) => U) {
+    const arm: PatternArm = {
+      kind: "pattern",
+      pattern: pattern as AnyPattern,
       handler: handler as (value: unknown) => unknown,
     };
-    return createBuilder(value, [...arms, arm]);
+    return createBuilder<Remaining<T, P>, R | U>(value, [...arms, arm]);
   },
 
-  when<U>(predicate: (value: T) => boolean, handler: (value: T) => U): MatchBuilder<T, R | U> {
+  when<U>(predicate: (value: T) => boolean, handler: (value: T) => U) {
     const arm: WhenArm = {
       kind: "when",
       predicate: predicate as (value: unknown) => boolean,
       handler: handler as (value: unknown) => unknown,
     };
-    return createBuilder(value, [...arms, arm]);
+    return createBuilder<T, R | U>(value, [...arms, arm]);
   },
 
   otherwise<U>(handler: (value: T) => U): R | U {
     const result = tryMatch(value, arms);
-    if (result !== null) return result.result as R | U;
-    return handler(value as T) as R | U;
+    return result === null ? handler(value as T) : (result.result as R | U);
   },
 
-  exhaustive(): R {
+  exhaustive(..._args: [T] extends [never] ? [] : [unhandled: never]): R {
     const result = tryMatch(value, arms);
     if (result !== null) return result.result as R;
     throw new TypeError(`Match.exhaustive: no pattern matched ${JSON.stringify(value)}`);
   },
 });
 
-// ── Public entry point ──────────────────────────────────────────────────────
-
-/**
- * Begin a pattern match on `value`.
- *
- * Returns a {@link MatchBuilder} for composing match arms. Use `.with()`
- * for tag-based matching, `.when()` for predicate guards, and terminate
- * with `.exhaustive()` or `.otherwise()`.
- *
- * @example
- * ```ts
- * // Tag-based matching (Result, Option, ErrType)
- * const msg = Match(result)
- *   .with({ tag: "Ok" }, r => `Success: ${r.value}`)
- *   .with({ tag: "Err" }, r => `Error: ${r.error}`)
- *   .exhaustive();
- *
- * // Predicate guards
- * const label = Match(score)
- *   .when(n => n >= 90, () => 'A')
- *   .when(n => n >= 80, () => 'B')
- *   .otherwise(() => 'C');
- * ```
- */
+/** Begin a type-aware pattern match with `.with`, `.when`, and `.exhaustive`. */
 export const Match = <T>(value: T): MatchBuilder<T, never> => createBuilder(value, []);
