@@ -49,7 +49,7 @@ jobs:
       tag: ${{ steps.r.outputs.tag }}
       version: ${{ steps.r.outputs.version }}
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -104,7 +104,7 @@ jobs:
       digest: ${{ steps.hash.outputs.digest }}
       filename: ${{ steps.pack.outputs.filename }}
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           # Allowlist: GitHub API + git transport, npm registry (pnpm
@@ -229,7 +229,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -240,7 +240,7 @@ jobs:
             uploads.github.com:443
 
       - id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
@@ -274,7 +274,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Attach assets to GitHub release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.1  # zizmor: ignore[superfluous-actions] publishes the SLSA draft release by tag_name with the App token
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.0.1  # zizmor: ignore[superfluous-actions] publishes the SLSA draft release by tag_name with the App token
         with:
           tag_name: ${{ needs.resolve.outputs.tag }}
           token: ${{ steps.app-token.outputs.token }}
